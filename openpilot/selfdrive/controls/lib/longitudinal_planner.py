@@ -42,6 +42,12 @@ EXP_HOLD_PLAN_DROP = 1.0  # m/s the model's plan may fall below v_ego and still 
 EXP_HOLD_MODEL_ACCEL = -0.5  # m/s^2; the model braking now always keeps it in charge
 EXP_HOLD_MIN_SPEED = 9.0  # m/s (20 mph)
 EXP_HOLD_FRAMES = int(1.0 / DT_MDL)  # open road must hold this long before cruise takes over
+# Co-op launch: lifting off the brake at a standstill is the driver's go. The model often keeps shouldStop with ~0 accel
+# there (2 of 3 launches on 2026-11-28 sat until a gas tap), so for the launch it gets no vote; the follow MPC still
+# handles anything ahead. The model takes back over at 15 mph or after 10 s.
+LAUNCH_START_SPEED = 1.0  # m/s
+LAUNCH_HANDOFF_SPEED = 6.7  # m/s
+LAUNCH_MAX_FRAMES = int(10.0 / DT_MDL)
 
 
 # Pre-AP follow-mode accel cap: imported lazily to avoid circular deps
@@ -112,6 +118,8 @@ class LongitudinalPlanner:
     self.nap_adaptive_accel = self._params.get_bool("NAPAdaptiveAccel") if self._is_preap else False
     self.nap_exp_hold_speed = self._params.get_bool("NAPExpHoldSetSpeed") if self._is_preap else False
     self.exp_open_road_frames = 0
+    self.launch_frames = 0
+    self._coop_paused_prev = False
     self._nap_follow_setting, self._nap_follow_setting_frame = self.nap_follow_dist, 0
     self.active_nap_follow_dist = None
     self.t_follow = get_T_FOLLOW()
@@ -201,13 +209,22 @@ class LongitudinalPlanner:
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
     experimental = sm['selfdriveState'].experimentalMode
+    cs = sm['carState']
+    coop_paused = self._is_preap and cs.coopBrakePaused
+    if self._coop_paused_prev and not coop_paused and cs.enableLongControl and v_ego < LAUNCH_START_SPEED:
+      self.launch_frames = LAUNCH_MAX_FRAMES
+    elif coop_paused or not cs.enableLongControl or v_ego > LAUNCH_HANDOFF_SPEED:
+      self.launch_frames = 0
+    else:
+      self.launch_frames = max(0, self.launch_frames - 1)
+    self._coop_paused_prev = coop_paused
     model_v = sm['modelV2'].velocity.x
     open_road = (experimental and self.nap_exp_hold_speed and v_ego > EXP_HOLD_MIN_SPEED
                  and not sm['radarState'].leadOne.present and not output_should_stop_e2e
                  and output_a_target_e2e > EXP_HOLD_MODEL_ACCEL
                  and len(model_v) > 0 and min(model_v) >= v_ego - EXP_HOLD_PLAN_DROP)
     self.exp_open_road_frames = self.exp_open_road_frames + 1 if open_road else 0
-    use_e2e = experimental and self.exp_open_road_frames < EXP_HOLD_FRAMES
+    use_e2e = experimental and self.exp_open_road_frames < EXP_HOLD_FRAMES and self.launch_frames == 0
 
     self.a_cruise = get_cruise_accel(use_e2e, v_cruise, v_ego,
                                      self.a_cruise, steer_angle_without_offset, self.CP, self.dt,

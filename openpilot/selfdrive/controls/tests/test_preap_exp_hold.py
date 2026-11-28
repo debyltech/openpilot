@@ -56,3 +56,43 @@ def test_toggle_off_keeps_the_model_pace():
   planner, sm = _planner_and_inputs(hold=False)
   source, a_target = _run(planner, sm, EXP_HOLD_FRAMES + 40)
   assert source == LongitudinalPlanSource.e2e and abs(a_target) < 0.05
+
+
+def _stopped_planner():
+  planner = LongitudinalPlanner(_make_preap_params(), init_v=0.0, params=_Params(True))
+  sm = _make_planner_inputs(0.0)
+  sm['selfdriveState'].experimentalMode = True
+  sm['carState'].vCruise = 25 * 1.609344
+  sm['carState'].standstill = True
+  sm['modelV2'].action.shouldStop = True  # the model holding at the stop with ~0 accel
+  sm['modelV2'].action.desiredAcceleration = 0.0
+  return planner, sm
+
+
+def test_lifting_off_a_coop_stop_launches_despite_the_model_holding():
+  planner, sm = _stopped_planner()
+  sm['carState'].coopBrakePaused = True
+  _run(planner, sm, 5)
+  sm['carState'].coopBrakePaused, sm['carState'].enableLongControl = False, True
+  source, a_target = _run(planner, sm, 10)
+  assert source != LongitudinalPlanSource.e2e and not planner.output_should_stop and a_target > 0.3
+
+
+def test_without_a_coop_lift_off_the_model_still_holds_the_stop():
+  planner, sm = _stopped_planner()
+  sm['carState'].enableLongControl = True
+  _run(planner, sm, 10)
+  assert planner.output_should_stop
+
+
+def test_the_model_takes_back_over_after_the_launch():
+  planner, sm = _stopped_planner()
+  sm['carState'].coopBrakePaused = True
+  _run(planner, sm, 5)
+  sm['carState'].coopBrakePaused, sm['carState'].enableLongControl = False, True
+  _run(planner, sm, 10)
+  sm['carState'].vEgo, sm['carState'].standstill = 7.0, False
+  sm['modelV2'].velocity.x = np.interp(ModelConstants.T_IDXS, [0, 10], [7.0, 2.0]).tolist()  # slowing again
+  sm['modelV2'].action.desiredAcceleration = -0.5
+  _run(planner, sm, 1)
+  assert planner.launch_frames == 0 and planner.mpc.source == LongitudinalPlanSource.e2e
