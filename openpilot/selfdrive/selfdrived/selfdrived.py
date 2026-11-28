@@ -265,8 +265,10 @@ class SelfdriveD:
         coop_brake_paused = bool(getattr(CS, 'coopBrakePaused', False))
         if chimes.long_engage:
           self.events.add(EventName.pedalCruiseEnabled)
+        elif coop_brake_paused and not self.prev_coop_brake_paused:  # a pause, or a launch armed at a stop
+          self.events.add(EventName.coopBrakePaused)
         elif chimes.long_disengage:
-          self.events.add(EventName.coopBrakePaused if coop_brake_paused else EventName.pedalCruiseDisabled)
+          self.events.add(EventName.pedalCruiseDisabled)
         elif self.prev_coop_brake_paused and not coop_brake_paused and CS.cruiseState.enabled \
              and not getattr(CS, 'enableLongControl', False):
           self.events.add(EventName.pedalCruiseDisabled)  # a hard or long press ended the pause

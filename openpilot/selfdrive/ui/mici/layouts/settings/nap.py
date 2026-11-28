@@ -229,6 +229,7 @@ class NAPLayoutMici(NavScroller):
 
     # Experimental only: braking while openpilot is already slowing pauses pedal long and keeps the
     # set speed; lifting off resumes, at a stop too. A hard (-4.5 m/s²) or 20 s press drops it as today.
+    # From a stop: in D with the brake held, engage with the stalk (up/down sets the max), lift off to go.
     coop_braking = BigParamControl("co-op braking (beta)", NAPParamKeys.COOP_BRAKING)
     # Experimental: with nothing ahead and the model's plan not slowing, cruise to the set speed
     # instead of the model's own (often slower) pace. Read every second, no reboot.
