@@ -5,7 +5,7 @@ from opendbc.car.structs import car
 from openpilot.cereal.visionipc import VisionStreamType
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
-from openpilot.selfdrive.ui.mici.onroad.alert_renderer import AlertRenderer
+from openpilot.selfdrive.ui.mici.onroad.alert_renderer import CARD_INSET, AlertRenderer, is_card
 from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer
 from openpilot.selfdrive.ui.mici.onroad.hud_renderer import HudRenderer
 from openpilot.selfdrive.ui.mici.onroad.long_indicator import LongIndicator
@@ -275,10 +275,13 @@ class AugmentedRoadView(CameraView):
     self._long_indicator.set_should_draw(not self._hud_renderer.drawing_top_icons())
     self._long_indicator.render(self._content_rect)
 
-    self._hud_renderer.set_can_draw_top_icons(alert_to_render is None)
+    card = is_card(alert_to_render) and self._hud_renderer.set_speed_shown()
+    self._hud_renderer.set_can_draw_top_icons(alert_to_render is None or card)
     self._hud_renderer.set_wheel_critical_icon(alert_to_render is not None and not not_animating_out and
                                                alert_to_render.visual_alert == car.CarControl.HUDControl.VisualAlert.steerRequired)
-    self._alert_renderer.render(self._content_rect)
+    self._alert_renderer.card = card
+    cr = self._content_rect
+    self._alert_renderer.render(rl.Rectangle(cr.x + CARD_INSET, cr.y, cr.width - CARD_INSET, cr.height) if card else cr)
     self._hud_renderer.render(self._content_rect)
     # top-right, engaged or not (manual driving too); alerts span the top, so hide under them
     if alert_to_render is None:

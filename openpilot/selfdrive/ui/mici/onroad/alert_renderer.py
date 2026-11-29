@@ -18,6 +18,11 @@ AlertSize = log.SelfdriveState.AlertSize
 AlertStatus = log.SelfdriveState.AlertStatus
 
 ALERT_MARGIN = 18
+# NAP: normal small/mid alerts become a card right of the MAX box so the set speed stays visible (e.g. holding the
+# brake at a co-op stop). Critical alerts keep the full-width takeover.
+CARD_INSET = 175  # px: the MAX box is 162 wide
+CARD_TEXT1_SCALE = 0.7
+CARD_TEXT2_SCALE = 0.85
 
 ALERT_FONT_SMALL = 66 - 50
 ALERT_FONT_BIG = 88 - 40
@@ -87,9 +92,14 @@ ALERT_CRITICAL_REBOOT = Alert(
 )
 
 
+def is_card(alert: Alert | None) -> bool:
+  return alert is not None and alert.size in (AlertSize.small, AlertSize.mid) and alert.status != AlertStatus.critical
+
+
 class AlertRenderer(Widget):
   def __init__(self):
     super().__init__()
+    self.card = False  # set per frame by the road view: render as a card beside the MAX box
 
     self._alert_text1_label = UnifiedLabel(text="", font_size=ALERT_FONT_BIG, font_weight=FontWeight.DISPLAY, line_height=0.86,
                                            letter_spacing=-0.02)
@@ -306,6 +316,8 @@ class AlertRenderer(Widget):
 
     if icon_side is not None:
       font_size -= 10
+    if self.card:
+      font_size = int(font_size * CARD_TEXT1_SCALE)
 
     color = rl.Color(255, 255, 255, int(255 * 0.9 * self._alpha_filter.x))
 
@@ -340,6 +352,8 @@ class AlertRenderer(Widget):
         small_font_size = 36
       else:
         small_font_size = 40
+      if self.card:
+        small_font_size = int(small_font_size * CARD_TEXT2_SCALE)
       text_rect2 = rl.Rectangle(
         alert_layout.text_rect.x,
         last_line_h,

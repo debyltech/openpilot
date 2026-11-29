@@ -149,6 +149,10 @@ class HudRenderer(Widget):
     """Set whether to draw the top part of the HUD."""
     self._can_draw_top_icons = can_draw_top_icons
 
+  def set_speed_shown(self) -> bool:
+    # whether the MAX box is (or, with "always show max speed", would be) up
+    return self.is_cruise_set and self._engaged and (ui_state.always_show_max_speed or self.drawing_top_icons())
+
   def drawing_top_icons(self) -> bool:
     # whether we're drawing any top icons currently
     return bool(self._set_speed_alpha_filter.x > 1e-2)
