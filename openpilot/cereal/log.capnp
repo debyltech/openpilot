@@ -145,6 +145,8 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     leadDepartChime @114;
     pedalPlannedStop @115;
     coopBrakePaused @116;
+    turnLeft @117;
+    turnRight @118;
 
     lowBatteryDEPRECATED @40;
     soundsUnavailableDEPRECATED @47;
@@ -1136,6 +1138,7 @@ struct ModelDataV2 {
     laneChangeDirection @9 :LaneChangeDirection;
     laneChangeSignalsRemaining @10 :UInt8;
     laneChangeRemaining @11 :UInt8;
+    turnDirection @12 :LaneChangeDirection;  # NAP: blinker below 19 mph with co-op steering
 
 
     deprecated :group {

@@ -6,7 +6,9 @@ from openpilot.selfdrive.controls.lib.desire_helper import (
   MAX_QUEUED_LANE_CHANGES,
   LaneChangeDirection,
   LaneChangeState,
+  TURN_DESIRE_REPULSE_FRAMES,
 )
+from openpilot.cereal import log
 
 
 class FakeCarState:
@@ -233,3 +235,58 @@ def test_held_stalk_still_changes_lanes_without_the_blinker_hold():
   _arm_left(dh)
   _tick(dh, _nudge_left(), n=3)
   assert dh.lane_change_state == LaneChangeState.laneChangeStarting
+
+
+MPH = CV.MPH_TO_MS
+
+
+def test_turn_desire_below_19_mph_with_a_blinker_repulses():
+  dh = DesireHelper(turn_desire=True)
+  desires = []
+  for _ in range(TURN_DESIRE_REPULSE_FRAMES + 2):
+    dh.update(FakeCarState(v_ego=10 * MPH, left=True), True, 0.0)
+    desires.append(dh.desire)
+  assert dh.turn_direction == LaneChangeDirection.left and dh.lane_change_state == LaneChangeState.off
+  assert desires[0] == log.Desire.turnLeft
+  assert desires.count(log.Desire.none) == 1  # one gap so modeld's rising-edge pulse fires again
+  dh.update(FakeCarState(v_ego=10 * MPH, right=True), True, 0.0)
+  assert dh.desire == log.Desire.turnRight
+
+
+def test_turn_desire_holds_to_21_mph_and_starts_only_below_19():
+  dh = DesireHelper(turn_desire=True)
+  _tick(dh, FakeCarState(v_ego=19.5 * MPH, left=True), n=5)
+  assert dh.turn_direction == LaneChangeDirection.none  # 19-20 mph: neither a lane change nor a turn
+  _tick(dh, FakeCarState(v_ego=18 * MPH, left=True))
+  _tick(dh, FakeCarState(v_ego=20.5 * MPH, left=True), n=5)
+  assert dh.desire == log.Desire.turnLeft
+  _tick(dh, FakeCarState(v_ego=21.5 * MPH, left=True))
+  assert dh.turn_direction == LaneChangeDirection.none and dh.desire == log.Desire.none
+
+
+def test_blinker_on_at_50_mph_becomes_a_turn_when_slowing():
+  dh = DesireHelper(turn_desire=True)
+  dh.update(FakeCarState(v_ego=50 * MPH), True, 0.0)
+  _tick(dh, FakeCarState(v_ego=50 * MPH, left=True, lever=1), n=3)
+  assert dh.lane_change_state == LaneChangeState.preLaneChange and dh.turn_direction == LaneChangeDirection.none
+  for v in range(50, 14, -1):
+    _tick(dh, FakeCarState(v_ego=v * MPH, left=True))
+  assert dh.lane_change_state == LaneChangeState.off and dh.desire == log.Desire.turnLeft
+
+
+def test_a_running_lane_change_finishes_before_any_turn():
+  dh = DesireHelper(turn_desire=True)
+  _arm_left(dh)
+  _tick(dh, _nudge_left())
+  assert dh.lane_change_state == LaneChangeState.laneChangeStarting
+  _tick(dh, FakeCarState(v_ego=15 * MPH, left=True, steering_pressed=True, steering_torque=1.0), lane_change_prob=0.5)
+  assert dh.desire == log.Desire.laneChangeLeft and dh.turn_direction == LaneChangeDirection.none
+
+
+def test_no_turn_desire_without_co_op_steering_or_lateral():
+  off = DesireHelper(turn_desire=False)
+  _tick(off, FakeCarState(v_ego=10 * MPH, left=True), n=5)
+  assert off.desire == log.Desire.none and off.turn_direction == LaneChangeDirection.none
+  dh = DesireHelper(turn_desire=True)
+  dh.update(FakeCarState(v_ego=10 * MPH, left=True), lateral_active=False, lane_change_prob=0.0)
+  assert dh.desire == log.Desire.none

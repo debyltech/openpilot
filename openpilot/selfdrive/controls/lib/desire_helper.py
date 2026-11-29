@@ -9,6 +9,11 @@ LaneChangeDirection = log.LaneChangeDirection
 
 LANE_CHANGE_SPEED_MIN = 20 * CV.MPH_TO_MS
 LANE_CHANGE_TIME_MAX = 10.
+# Turn desire (sunnypilot's Lane Turn Desire): one blinker below 19 mph tells the model a turn, not nothing. It holds to
+# 21 mph so slowing through 19-20 doesn't flicker, and drops to none 1 frame in 98 so modeld's rising-edge pulse refires.
+TURN_DESIRE_SPEED_ON = 19 * CV.MPH_TO_MS
+TURN_DESIRE_SPEED_OFF = 21 * CV.MPH_TO_MS
+TURN_DESIRE_REPULSE_FRAMES = 98
 
 # Time the lane change stays armed waiting for steering input.
 LANE_CHANGE_ARM_TIME = 7.0
@@ -39,10 +44,13 @@ DESIRES = {
 
 
 class DesireHelper:
-  def __init__(self, hold_blinker: bool = True):
+  def __init__(self, hold_blinker: bool = True, turn_desire: bool = False):
     # hold_blinker: openpilot drives the indicator (NAPLaneChangeBlinker). Off, the lamp follows the stalk, so
     # returning the stalk to center cancels an armed change like stock openpilot.
     self.hold_blinker = hold_blinker
+    self.turn_desire = turn_desire  # part of NAP co-op steering
+    self.turn_direction = LaneChangeDirection.none
+    self.turn_frames = 0
     self.lane_change_state = LaneChangeState.off
     self.lane_change_direction = LaneChangeDirection.none
     self.lane_change_timer = 0.0
@@ -186,3 +194,15 @@ class DesireHelper:
         self.keep_pulse_timer = 0.0
       elif self.desire in (log.Desire.keepLeft, log.Desire.keepRight):
         self.desire = log.Desire.none
+
+    # Turn desire only with no lane change armed or running: an armed one resets below 20 mph, a running one finishes.
+    speed_limit = TURN_DESIRE_SPEED_OFF if self.turn_direction != LaneChangeDirection.none else TURN_DESIRE_SPEED_ON
+    if (self.turn_desire and lateral_active and one_blinker and v_ego < speed_limit and
+        self.lane_change_state == LaneChangeState.off):
+      self.turn_direction = LaneChangeDirection.left if carstate.leftBlinker else LaneChangeDirection.right
+      self.turn_frames += 1
+      turn = log.Desire.turnLeft if self.turn_direction == LaneChangeDirection.left else log.Desire.turnRight
+      self.desire = turn if self.turn_frames % TURN_DESIRE_REPULSE_FRAMES else log.Desire.none
+    else:
+      self.turn_direction = LaneChangeDirection.none
+      self.turn_frames = 0

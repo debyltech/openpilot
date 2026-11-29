@@ -332,7 +332,7 @@ def main(demo=False):
   long_delay = CP.longitudinalActuatorDelay + LONG_SMOOTH_SECONDS
   prev_action = log.ModelDataV2.Action()
 
-  DH = DesireHelper(hold_blinker=params.get_bool("NAPLaneChangeBlinker"))
+  DH = DesireHelper(hold_blinker=params.get_bool("NAPLaneChangeBlinker"), turn_desire=params.get_bool("NAPCoopSteering"))
 
   while True:
     # Keep receiving frames until we are at least 1 frame ahead of previous extra frame
@@ -454,6 +454,7 @@ def main(demo=False):
       modelv2_send.modelV2.meta.laneChangeDirection = DH.lane_change_direction
       modelv2_send.modelV2.meta.laneChangeSignalsRemaining = DH.signals_remaining
       modelv2_send.modelV2.meta.laneChangeRemaining = DH.lane_changes_remaining
+      modelv2_send.modelV2.meta.turnDirection = DH.turn_direction
 
       fill_driving_model_data(drivingdata_send, modelv2_send)
       fill_pose_msg(posenet_send, model_output, meta_main.frame_id, vipc_dropped_frames, meta_main.timestamp_eof, extrinsics_calibration_seen)
