@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalPlanSource
-from openpilot.selfdrive.controls.lib.longitudinal_planner import EXP_HOLD_FRAMES, LongitudinalPlanner
+from openpilot.selfdrive.controls.lib.longitudinal_planner import EXP_HOLD_ACCEL_MAX, EXP_HOLD_FRAMES, LongitudinalPlanner
 from openpilot.selfdrive.controls.tests.test_tesla_preap_following import _make_planner_inputs, _make_preap_params
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
@@ -94,5 +94,30 @@ def test_the_model_takes_back_over_after_the_launch():
   sm['carState'].vEgo, sm['carState'].standstill = 7.0, False
   sm['modelV2'].velocity.x = np.interp(ModelConstants.T_IDXS, [0, 10], [7.0, 2.0]).tolist()  # slowing again
   sm['modelV2'].action.desiredAcceleration = -0.5
+  _run(planner, sm, 1)
+  assert planner.launch_frames == 0 and planner.mpc.source == LongitudinalPlanSource.e2e
+
+
+def test_holding_takes_over_from_the_model_without_a_surge():
+  planner, sm = _planner_and_inputs()
+  sm['carState'].vCruise = (V_EGO + 6) * 3.6  # well under the set speed: cruise alone would ask ACCEL_MAX
+  sm['modelV2'].action.desiredAcceleration = -0.2  # the model easing for a crest, its plan still flat
+  targets = [_run(planner, sm, 1)[1] for _ in range(EXP_HOLD_FRAMES + 60)]
+  assert planner.mpc.source == LongitudinalPlanSource.cruise
+  steps = np.diff(targets)
+  assert steps.max() < 0.1  # no jump to a cruise accel wound up behind the model
+  assert max(targets) <= EXP_HOLD_ACCEL_MAX + 1e-6
+
+
+def test_the_launch_hands_back_once_rolling_and_the_model_lets_go():
+  planner, sm = _stopped_planner()
+  sm['carState'].coopBrakePaused = True
+  _run(planner, sm, 5)
+  sm['carState'].coopBrakePaused, sm['carState'].enableLongControl = False, True
+  _run(planner, sm, 5)
+  assert planner.launch_frames > 0
+  sm['carState'].vEgo, sm['carState'].standstill = 3.0, False
+  sm['modelV2'].action.shouldStop = False
+  sm['modelV2'].action.desiredAcceleration = -0.3  # easing for a turn at 7 mph
   _run(planner, sm, 1)
   assert planner.launch_frames == 0 and planner.mpc.source == LongitudinalPlanSource.e2e

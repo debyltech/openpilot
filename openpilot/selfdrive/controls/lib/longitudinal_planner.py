@@ -42,11 +42,17 @@ EXP_HOLD_PLAN_DROP = 1.0  # m/s the model's plan may fall below v_ego and still 
 EXP_HOLD_MODEL_ACCEL = -0.5  # m/s^2; the model braking now always keeps it in charge
 EXP_HOLD_MIN_SPEED = 9.0  # m/s (20 mph)
 EXP_HOLD_FRAMES = int(1.0 / DT_MDL)  # open road must hold this long before cruise takes over
+# Holding is only closing the few mph the model leaves: gently. Uncapped, it pushed 1.0-1.9 m/s^2 up 10-16% grades
+# while the model eased for the crest (2026-11-29, pedal DI 35).
+EXP_HOLD_ACCEL_MAX = 0.5  # m/s^2
 # Co-op launch: lifting off the brake at a standstill is the driver's go. The model often keeps shouldStop with ~0 accel
 # there (2 of 3 launches on 2026-11-28 sat until a gas tap), so for the launch it gets no vote; the follow MPC still
 # handles anything ahead. The model takes back over at 15 mph or after 10 s.
 LAUNCH_START_SPEED = 1.0  # m/s
 LAUNCH_HANDOFF_SPEED = 6.7  # m/s
+# Rolling and the model no longer holding the stop: it gets its vote back (2026-11-29 it eased for a turn at 11 mph
+# while the launch kept 1.4 m/s^2 until the driver cancelled at 15 mph).
+LAUNCH_MOVING_SPEED = 2.0  # m/s
 LAUNCH_MAX_FRAMES = int(10.0 / DT_MDL)
 
 
@@ -120,6 +126,7 @@ class LongitudinalPlanner:
     self.exp_open_road_frames = 0
     self.launch_frames = 0
     self._coop_paused_prev = False
+    self._used_e2e = False
     self._nap_follow_setting, self._nap_follow_setting_frame = self.nap_follow_dist, 0
     self.active_nap_follow_dist = None
     self.t_follow = get_T_FOLLOW()
@@ -213,7 +220,8 @@ class LongitudinalPlanner:
     coop_paused = self._is_preap and cs.coopBrakePaused
     if self._coop_paused_prev and not coop_paused and cs.enableLongControl and v_ego < LAUNCH_START_SPEED:
       self.launch_frames = LAUNCH_MAX_FRAMES
-    elif coop_paused or not cs.enableLongControl or v_ego > LAUNCH_HANDOFF_SPEED:
+    elif (coop_paused or not cs.enableLongControl or v_ego > LAUNCH_HANDOFF_SPEED or
+          (v_ego > LAUNCH_MOVING_SPEED and not output_should_stop_e2e)):
       self.launch_frames = 0
     else:
       self.launch_frames = max(0, self.launch_frames - 1)
@@ -225,10 +233,16 @@ class LongitudinalPlanner:
                  and len(model_v) > 0 and min(model_v) >= v_ego - EXP_HOLD_PLAN_DROP)
     self.exp_open_road_frames = self.exp_open_road_frames + 1 if open_road else 0
     use_e2e = experimental and self.exp_open_road_frames < EXP_HOLD_FRAMES and self.launch_frames == 0
+    if experimental and self._used_e2e and not use_e2e:
+      # cruise winds up to ACCEL_MAX behind the model; take over from where the plan is, not from there
+      self.a_cruise = min(self.a_cruise, a_prev)
+    self._used_e2e = use_e2e
 
     self.a_cruise = get_cruise_accel(use_e2e, v_cruise, v_ego,
                                      self.a_cruise, steer_angle_without_offset, self.CP, self.dt,
                                      accel_coast, self.allow_throttle)
+    if experimental and not use_e2e and self.launch_frames == 0:
+      self.a_cruise = min(self.a_cruise, EXP_HOLD_ACCEL_MAX)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
     output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, output_a_target_mpc, self.a_cruise)
