@@ -43,7 +43,9 @@ from openpilot.selfdrive.modeld.helpers import MODELS_DIR, chestnut_present, che
 
 SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 
-LAT_SMOOTH_SECONDS = 0.0
+# NAP: the model's curvature wobble at night (2026-11-29) shook the wheel; 0.1 s cuts the sub-0.5 s part ~40%, and lat_delay
+# reads the plan that much further ahead to make up the lag. Watch quick curves and S-bends for late steering.
+LAT_SMOOTH_SECONDS = 0.1
 LONG_SMOOTH_SECONDS = 0.3
 MIN_LAT_CONTROL_SPEED = 0.3
 BIG_MODEL_TIMEOUT = 60
