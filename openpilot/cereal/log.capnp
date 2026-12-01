@@ -147,6 +147,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     coopBrakePaused @116;
     turnLeft @117;
     turnRight @118;
+    pedalOverspeed @119;
 
     lowBatteryDEPRECATED @40;
     soundsUnavailableDEPRECATED @47;

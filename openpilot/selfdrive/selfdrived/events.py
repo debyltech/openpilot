@@ -1087,6 +1087,16 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.HIGH, VisualAlert.brakePressed, AudibleAlert.preAlert, .2),
   },
 
+  # Over the set speed by 5+ mph with the pedal at rest and the car not slowing (weak cold-day regen on a hill).
+  # One soft chime; the driver's gas or brake silences it.
+  EventName.pedalOverspeed: {
+    ET.WARNING: Alert(
+      "Brake",
+      "over set speed",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.HIGH, VisualAlert.none, AudibleAlert.preAlert, .2),
+  },
+
   # The plan intends to stop (e.g. experimental mode at a red light); regen alone can't stop or hold.
   EventName.pedalPlannedStop: {
     ET.WARNING: Alert(

@@ -1,6 +1,8 @@
 import pytest
 
 from openpilot.selfdrive.selfdrived.preap_regen import (
+  OVERSPEED_FRAMES,
+  OverspeedCheck,
   planned_stop_needs_brake,
   REGEN_DEMAND_EVIDENCE_COUNT,
   PreAPChimeState,
@@ -235,3 +237,33 @@ def test_stronger_regen_profile_prompts_earlier(monkeypatch):
 ])
 def test_planned_stop_prompts_brake_only_while_moving(active, should_stop, v_ego, expected):
   assert planned_stop_needs_brake(pedal_long_active=active, should_stop=should_stop, v_ego=v_ego) is expected
+
+
+MPH = 0.44704
+
+
+def _over(check, frames, *, over_mph=6.0, a_ego=0.0, gas=False, brake=False, long_active=True):
+  out = False
+  for _ in range(frames):
+    out = check.update(pedal_long_active=long_active, gas_pressed=gas, brake_pressed=brake,
+                       v_ego=(28 + over_mph) * MPH, v_set=28 * MPH, a_ego=a_ego)
+  return out
+
+
+def test_overspeed_chimes_after_a_second_over_the_set_speed_without_slowing():
+  check = OverspeedCheck()
+  assert not _over(check, OVERSPEED_FRAMES - 1)
+  assert _over(check, 1)
+  assert _over(check, 50, over_mph=4.0)  # holds down to 3 mph over
+  assert not _over(check, 1, over_mph=2.5)
+
+
+def test_overspeed_is_quiet_under_5_mph_while_slowing_or_with_the_driver_on_a_pedal():
+  assert not _over(OverspeedCheck(), 300, over_mph=4.5)
+  assert not _over(OverspeedCheck(), 300, a_ego=-0.8)  # regen is already slowing it
+  assert not _over(OverspeedCheck(), 300, gas=True)  # the driver is asking for the speed
+  assert not _over(OverspeedCheck(), 300, brake=True)
+  assert not _over(OverspeedCheck(), 300, long_active=False)
+  check = OverspeedCheck()
+  _over(check, OVERSPEED_FRAMES + 5)
+  assert not _over(check, 1, gas=True)  # a gas press silences it at once

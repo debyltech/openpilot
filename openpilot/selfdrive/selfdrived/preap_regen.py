@@ -25,6 +25,12 @@ REGEN_DEMAND_CLEAR_MARGIN = 0.05  # m/s²
 REGEN_DEMAND_MIN_SPEED = 2.0  # m/s; do not prompt for a stopped/settling car
 REGEN_DEMAND_CLEAR_SPEED = 1.0  # m/s
 PLANNED_STOP_MIN_SPEED = 2.0  # m/s; below this the car is already stopping on the driver's brake
+# Over the set speed with the pedal at rest and the car not slowing itself (weak cold-day regen down a hill): one soft
+# chime. Not while slowing harder than OVERSPEED_DECEL, so a lift-off after a pass with normal regen stays quiet.
+OVERSPEED_ON = 5 * 0.44704  # m/s over the set speed
+OVERSPEED_OFF = 3 * 0.44704  # m/s
+OVERSPEED_DECEL = -0.3  # m/s²
+OVERSPEED_FRAMES = int(1.0 / DT_CTRL)
 
 
 def planned_stop_needs_brake(*, pedal_long_active: bool, should_stop: bool, v_ego: float) -> bool:
@@ -93,4 +99,25 @@ class RegenDemandCheck:
     else:
       self.evidence_updates = max(self.evidence_updates - 1, 0)
     self.active = self.evidence_updates >= REGEN_DEMAND_EVIDENCE_COUNT
+    return self.active
+
+
+class OverspeedCheck:
+  """Prompt a brake when pedal long is over the set speed and not slowing; the driver's gas or brake silences it."""
+
+  def __init__(self):
+    self.active = False
+    self.frames = 0
+
+  def update(self, *, pedal_long_active: bool, gas_pressed: bool, brake_pressed: bool,
+             v_ego: float, v_set: float, a_ego: float) -> bool:
+    over = v_ego - v_set
+    if not pedal_long_active or gas_pressed or brake_pressed or not math.isfinite(over):
+      self.active, self.frames = False, 0
+    elif self.active:
+      self.active = over > OVERSPEED_OFF
+      self.frames = 0
+    else:
+      self.frames = self.frames + 1 if (over > OVERSPEED_ON and a_ego > OVERSPEED_DECEL) else 0
+      self.active = self.frames >= OVERSPEED_FRAMES
     return self.active
