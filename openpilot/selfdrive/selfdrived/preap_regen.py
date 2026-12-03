@@ -121,3 +121,19 @@ class OverspeedCheck:
       self.frames = self.frames + 1 if (over > OVERSPEED_ON and a_ego > OVERSPEED_DECEL) else 0
       self.active = self.frames >= OVERSPEED_FRAMES
     return self.active
+
+
+class InitEngageLatch:
+  """A stalk pull while selfdrived is still initializing is lost: card sets cruise enabled, the rising edge is dropped
+  with the other events, and afterwards card is engaged while selfdrived stays off (route 7a, 2026-12-03: pull at
+  4.97 s, init done at 5.77 s, controlsMismatch until the driver cancelled). Remember the pull; fire one enable once
+  initialized if cruise is still on. The state machine's no-entry checks still apply."""
+  def __init__(self):
+    self.pending = False
+
+  def update(self, initialized: bool, cruise_enabled: bool, cruise_enabled_prev: bool) -> bool:
+    if not initialized:
+      self.pending = (self.pending or not cruise_enabled_prev) and cruise_enabled
+      return False
+    fire, self.pending = self.pending and cruise_enabled, False
+    return fire

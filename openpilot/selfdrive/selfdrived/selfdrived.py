@@ -21,7 +21,7 @@ from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.events import Events, ET
 from openpilot.selfdrive.selfdrived.green_light import GreenLightHelper
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
-from openpilot.selfdrive.selfdrived.preap_regen import OverspeedCheck, PreAPChimeState, RegenDemandCheck, planned_stop_needs_brake, \
+from openpilot.selfdrive.selfdrived.preap_regen import InitEngageLatch, OverspeedCheck, PreAPChimeState, RegenDemandCheck, planned_stop_needs_brake, \
   update_preap_chimes
 from openpilot.selfdrive.selfdrived.state import StateMachine
 from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroad_alert
@@ -139,6 +139,7 @@ class SelfdriveD:
     self.prev_coop_brake_paused = False
     self.preap_regen_demand = RegenDemandCheck()
     self.preap_overspeed = OverspeedCheck()
+    self.preap_init_engage = InitEngageLatch()
     self.green_light_helper = GreenLightHelper()
 
     # Determine startup event
@@ -201,6 +202,10 @@ class SelfdriveD:
       self.events.add(self.startup_event)
       self.startup_event = None
 
+    is_preap = self.CP.brand == "tesla" and self.CP.carFingerprint == "TESLA_MODEL_S_PREAP"
+    preap_init_enable = is_preap and self.preap_init_engage.update(self.initialized, CS.cruiseState.enabled,
+                                                                    self.CS_prev.cruiseState.enabled)
+
     # Don't add any more events if not initialized
     if not self.initialized:
       self.events.add(EventName.selfdriveInitializing)
@@ -250,6 +255,8 @@ class SelfdriveD:
     if CS.canValid:
       car_events = self.car_events.update(CS, self.CS_prev, self.sm['carControl']).to_msg()
       self.events.add_from_msg(car_events)
+      if preap_init_enable and not CS.blockPcmEnable:
+        self.events.add(EventName.pcmEnable)
 
       # Tesla Pre-AP lat/long engage and disengage prompts. Long follows
       # enableLongControl (stalk/brake intent), not interceptor handshake

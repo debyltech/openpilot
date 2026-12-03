@@ -267,3 +267,30 @@ def test_overspeed_is_quiet_under_5_mph_while_slowing_or_with_the_driver_on_a_pe
   check = OverspeedCheck()
   _over(check, OVERSPEED_FRAMES + 5)
   assert not _over(check, 1, gas=True)  # a gas press silences it at once
+
+
+def _latch_run(steps):
+  from openpilot.selfdrive.selfdrived.preap_regen import InitEngageLatch
+  latch, prev, fired = InitEngageLatch(), False, []
+  for initialized, cruise in steps:
+    fired.append(latch.update(initialized, cruise, prev))
+    prev = cruise
+  return fired
+
+
+def test_a_pull_during_init_engages_once_initialized():
+  fired = _latch_run([(False, False), (False, True), (False, True), (True, True), (True, True)])
+  assert fired == [False, False, False, True, False]
+
+
+def test_no_enable_when_cruise_was_cancelled_before_init_ended():
+  assert not any(_latch_run([(False, True), (False, False), (True, False), (True, False)]))
+
+
+def test_cruise_on_at_the_first_sample_counts_as_the_pull():
+  # card only turns cruise on from a stalk pull, so on at the first sample is a pull too (CS_prev starts off)
+  assert _latch_run([(False, True), (True, True)]) == [False, True]
+
+
+def test_after_init_the_latch_stays_quiet():
+  assert not any(_latch_run([(True, False), (True, True), (True, True)]))
