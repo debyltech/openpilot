@@ -161,6 +161,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"NAPPedalCanBus", {PERSISTENT, INT, "2"}},
     {"NAPAdaptiveAccel", {PERSISTENT, BOOL, "1"}},
     {"NAPCoopSteering", {PERSISTENT, BOOL, "0"}},
+    {"NAPCoopSteerMode", {PERSISTENT, INT, "0"}},
     {"NAPLaneChangeBlinker", {PERSISTENT, BOOL, "0"}},
     {"NAPCoopBraking", {PERSISTENT, BOOL, "0"}},
     {"NAPExpHoldSetSpeed", {PERSISTENT, BOOL, "1"}},
