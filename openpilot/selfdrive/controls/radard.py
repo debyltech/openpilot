@@ -210,9 +210,16 @@ class VisionRangeRate:
   # The model's own lead accel is ~0 even when the lead clearly speeds up or slows (2026-11-27 drive), so the
   # planner only reacted once the gap had opened. Lead accel = 1 s smoothed slope of the filtered lead speed.
   A_LEAD_TAU = 1.0
+  # Vision distance noise grows with range (0.7 m sd at 20 m, 2 m at 60-90 m; routes 72-77), and each reading
+  # swung the far lead's speed by 3-5 m/s, so the follow controller braked behind steady leads. Past FAR_FROM_M
+  # trust one reading less, reaching these factors at FAR_FULL_M: false lead braking 10 s -> 2 s on those
+  # routes, and a -2 m/s^2 lead at 60 m still reads within about 1 s.
+  FAR_FROM_M, FAR_FULL_M = 40.0, 70.0
+  FAR_BETA, FAR_GAMMA, FAR_A_LEAD_TAU = 0.5, 0.7, 2.0
 
   def __init__(self):
     self.d: float | None = None
+    self.far = 0.0  # 0 near .. 1 far
     self.rate = 0.0
     self.jumps = 0
     self.a_lead = 0.0
@@ -228,11 +235,13 @@ class VisionRangeRate:
     # from the filter's own rate, not update()'s return, which passes the model's value through glitches
     v_lead = v_ego + self.rate
     if self._v_lead is not None:
-      self.a_lead += dt / (self.A_LEAD_TAU + dt) * ((v_lead - self._v_lead) / dt - self.a_lead)
+      tau = self.A_LEAD_TAU * (1.0 + (self.FAR_A_LEAD_TAU - 1.0) * self.far)
+      self.a_lead += dt / (tau + dt) * ((v_lead - self._v_lead) / dt - self.a_lead)
     self._v_lead = v_lead
     return self.a_lead
 
   def update(self, d_meas: float, v_rel_model: float, dt: float = DT_MDL) -> float:
+    self.far = min(max((d_meas - self.FAR_FROM_M) / (self.FAR_FULL_M - self.FAR_FROM_M), 0.0), 1.0)
     if self.d is None:
       self.d, self.rate = d_meas, v_rel_model
       return self.rate
@@ -247,8 +256,10 @@ class VisionRangeRate:
       d_pred, residual = d_meas, 0.0
     self.jumps = 0
     self.d = d_pred + self.ALPHA * residual
-    self.rate += self.BETA / dt * max(-self.RESIDUAL_CLIP_M, min(residual, self.RESIDUAL_CLIP_M))
-    self.rate += self.GAMMA * (v_rel_model - self.rate)
+    beta = self.BETA * (1.0 + (self.FAR_BETA - 1.0) * self.far)
+    gamma = self.GAMMA * (1.0 + (self.FAR_GAMMA - 1.0) * self.far)
+    self.rate += beta / dt * max(-self.RESIDUAL_CLIP_M, min(residual, self.RESIDUAL_CLIP_M))
+    self.rate += gamma * (v_rel_model - self.rate)
     return self.rate
 
 

@@ -144,7 +144,7 @@ def test_vision_range_rate_catches_closing_the_model_understates():
   f = VisionRangeRate()
   rate = 0.0
   for i in range(40):  # 2 s at 20 Hz
-    rate = f.update(60.0 - 2.0 * i * 0.05, -0.5)
+    rate = f.update(35.0 - 2.0 * i * 0.05, -0.5)
   assert rate < -1.3  # steady blend is ~5/8 distance trend, 3/8 model
 
 
@@ -199,3 +199,39 @@ def test_vision_lead_accel_ignores_a_one_frame_glitch_and_resets():
   assert abs(f.lead_accel(20.0)) < 0.1
   f.reset()
   assert f.a_lead == 0.0
+
+
+def _far_lead(brake: float, seed: int = 0):
+  # Lead 65 m ahead at ego speed, 2 m vision distance noise and 1.3 m/s model speed noise (routes 72-77 at that
+  # range); after 4 s it brakes at `brake` m/s^2. Returns the filter's lead accel per 20 Hz update.
+  import numpy as np
+  rng = np.random.default_rng(seed)
+  f = VisionRangeRate()
+  d, v_rel, out = 65.0, 0.0, []
+  for i in range(160):
+    if i >= 80:
+      v_rel += brake * 0.05
+    d += v_rel * 0.05
+    f.update(d + rng.normal(0, 2.0), v_rel + rng.normal(0, 1.3))
+    out.append(f.lead_accel(27.0))
+  return np.array(out)
+
+
+def test_vision_lead_accel_stays_calm_behind_a_noisy_far_lead():
+  for seed in range(5):
+    assert (_far_lead(0.0, seed)[40:] < -0.8).sum() <= 2  # 0.1 s at most
+
+
+def test_vision_lead_accel_still_sees_a_far_lead_braking():
+  import numpy as np
+  for brake, worst, median in ((-2.0, 1.8, 1.5), (-4.0, 1.3, 1.1)):  # about 0.4 s slower than the near-range gains
+    delays = [np.argmax(_far_lead(brake, seed)[80:] < -0.5) * 0.05 for seed in range(10)]
+    assert 0 < max(delays) <= worst and np.median(delays) <= median
+
+
+def test_vision_range_rate_near_gains_are_unchanged():
+  f = VisionRangeRate()
+  f.update(25.0, 0.0)
+  assert f.far == 0.0
+  f.update(75.0, 0.0)
+  assert f.far == 1.0
