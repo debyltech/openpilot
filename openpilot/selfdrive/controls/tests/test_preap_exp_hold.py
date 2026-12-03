@@ -153,6 +153,14 @@ def test_behind_a_lead_the_model_braking_or_stopping_keeps_its_vote(model):
   assert source == LongitudinalPlanSource.e2e
 
 
+@pytest.mark.parametrize("dip, model_keeps_vote", [(1.5, False), (3.0, True)])
+def test_behind_a_lead_a_small_plan_dip_is_the_lead_a_big_one_is_the_road(dip, model_keeps_vote):
+  planner, sm = _behind_a_lead()
+  sm['modelV2'].velocity.x = np.interp(ModelConstants.T_IDXS, [0, 10], [V_EGO, V_EGO - dip]).tolist()
+  source, _ = _run(planner, sm, EXP_HOLD_FRAMES + 40)
+  assert (source == LongitudinalPlanSource.e2e) == model_keeps_vote
+
+
 @pytest.mark.parametrize("lead", [{"a_lead": -1.5}, {"prob": 0.6}, {"gap_s": 0.5}])
 def test_a_braking_unsure_or_close_lead_leaves_the_model_in_charge(lead):
   planner, sm = _behind_a_lead(**lead)

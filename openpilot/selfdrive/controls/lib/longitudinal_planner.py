@@ -51,6 +51,9 @@ EXP_HOLD_ACCEL_MAX = 0.5  # m/s^2
 FOLLOW_HOLD_PROB = 0.9
 FOLLOW_HOLD_LEAD_ACCEL = -1.0  # m/s^2; a braking lead gives the model its vote back
 FOLLOW_HOLD_MIN_GAP = 0.8  # x the follow time gap; closer (a cut-in) and the model votes again
+# Behind a lead the model's 10 s plan sits 0.6-1.6 m/s under v_ego (routes 72/77) as it keeps its long gap, which failed
+# the open-road 1 m/s check half the time. The MPC already slows with the lead, so allow a bigger dip there.
+FOLLOW_HOLD_PLAN_DROP = 2.0  # m/s
 # Co-op launch: lifting off the brake at a standstill is the driver's go. The model often keeps shouldStop with ~0 accel
 # there (2 of 3 launches on 2026-11-28 sat until a gas tap), so for the launch it gets no vote; the follow MPC still
 # handles anything ahead. The model takes back over at 15 mph or after 10 s.
@@ -240,7 +243,7 @@ class LongitudinalPlanner:
     open_road = (experimental and self.nap_exp_hold_speed and v_ego > EXP_HOLD_MIN_SPEED
                  and (not lead.present or steady_lead) and not output_should_stop_e2e
                  and output_a_target_e2e > EXP_HOLD_MODEL_ACCEL
-                 and len(model_v) > 0 and min(model_v) >= v_ego - EXP_HOLD_PLAN_DROP)
+                 and len(model_v) > 0 and min(model_v) >= v_ego - (FOLLOW_HOLD_PLAN_DROP if lead.present else EXP_HOLD_PLAN_DROP))
     self.exp_open_road_frames = self.exp_open_road_frames + 1 if open_road else 0
     use_e2e = experimental and self.exp_open_road_frames < EXP_HOLD_FRAMES and self.launch_frames == 0
     if experimental and self._used_e2e and not use_e2e:
