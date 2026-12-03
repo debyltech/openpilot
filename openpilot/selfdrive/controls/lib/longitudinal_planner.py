@@ -45,6 +45,12 @@ EXP_HOLD_FRAMES = int(1.0 / DT_MDL)  # open road must hold this long before crui
 # Holding is only closing the few mph the model leaves: gently. Uncapped, it pushed 1.0-1.9 m/s^2 up 10-16% grades
 # while the model eased for the crest (2026-11-29, pedal DI 35).
 EXP_HOLD_ACCEL_MAX = 0.5  # m/s^2
+# Same hold behind a steady lead: the model sat at 0 m/s^2 with a 1.8-2.3 s gap against a 1.05 s setting, and as the
+# lowest target it also kept the follow MPC from building accel (76 of 128 gas presses on routes 72-77 were behind
+# leads). With a sure, non-braking lead that isn't already much closer than the follow distance, the MPC owns the gap.
+FOLLOW_HOLD_PROB = 0.9
+FOLLOW_HOLD_LEAD_ACCEL = -1.0  # m/s^2; a braking lead gives the model its vote back
+FOLLOW_HOLD_MIN_GAP = 0.8  # x the follow time gap; closer (a cut-in) and the model votes again
 # Co-op launch: lifting off the brake at a standstill is the driver's go. The model often keeps shouldStop with ~0 accel
 # there (2 of 3 launches on 2026-11-28 sat until a gas tap), so for the launch it gets no vote; the follow MPC still
 # handles anything ahead. The model takes back over at 15 mph or after 10 s.
@@ -227,8 +233,11 @@ class LongitudinalPlanner:
       self.launch_frames = max(0, self.launch_frames - 1)
     self._coop_paused_prev = coop_paused
     model_v = sm['modelV2'].velocity.x
+    lead = sm['radarState'].leadOne
+    steady_lead = (lead.present and lead.modelProb >= FOLLOW_HOLD_PROB and lead.aLeadK > FOLLOW_HOLD_LEAD_ACCEL
+                   and lead.dRel > FOLLOW_HOLD_MIN_GAP * self.t_follow * v_ego)
     open_road = (experimental and self.nap_exp_hold_speed and v_ego > EXP_HOLD_MIN_SPEED
-                 and not sm['radarState'].leadOne.present and not output_should_stop_e2e
+                 and (not lead.present or steady_lead) and not output_should_stop_e2e
                  and output_a_target_e2e > EXP_HOLD_MODEL_ACCEL
                  and len(model_v) > 0 and min(model_v) >= v_ego - EXP_HOLD_PLAN_DROP)
     self.exp_open_road_frames = self.exp_open_road_frames + 1 if open_road else 0
@@ -259,7 +268,6 @@ class LongitudinalPlanner:
     # Pre-AP adaptive accel: cap positive accel only when the lead's obstacle-equivalent distance is
     # close (full cap below 1.2x the safe distance, none above 1.5x) to stop overshoot -> regen ->
     # overshoot oscillation. It only ever lowers the target.
-    lead = sm['radarState'].leadOne
     if self._is_preap and self.nap_adaptive_accel and lead.present and self.output_a_target > 0.0:
       follow_limit = _get_preap_follow_limit(v_ego)
       if follow_limit is not None:

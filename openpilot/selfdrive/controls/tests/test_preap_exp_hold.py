@@ -1,6 +1,8 @@
 import numpy as np
 import pytest
 
+from openpilot.cereal import log
+
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalPlanSource
 from openpilot.selfdrive.controls.lib.longitudinal_planner import EXP_HOLD_ACCEL_MAX, EXP_HOLD_FRAMES, LongitudinalPlanner
 from openpilot.selfdrive.controls.tests.test_tesla_preap_following import _make_planner_inputs, _make_preap_params
@@ -10,18 +12,18 @@ V_EGO, V_SET = 22.0, 27.0  # model cruising ~11 mph under the set speed
 
 
 class _Params:
-  def __init__(self, hold):
-    self.hold = hold
+  def __init__(self, hold, follow=4):
+    self.hold, self.follow = hold, follow
 
   def get(self, key, return_default=False):
-    return 4
+    return self.follow
 
   def get_bool(self, key):
     return self.hold if key == "NAPExpHoldSetSpeed" else False
 
 
-def _planner_and_inputs(hold=True):
-  planner = LongitudinalPlanner(_make_preap_params(), init_v=V_EGO, params=_Params(hold))
+def _planner_and_inputs(hold=True, follow=4):
+  planner = LongitudinalPlanner(_make_preap_params(), init_v=V_EGO, params=_Params(hold, follow))
   sm = _make_planner_inputs(V_EGO)
   sm['selfdriveState'].experimentalMode = True
   sm['carState'].vCruise = V_SET * 3.6
@@ -121,3 +123,44 @@ def test_the_launch_hands_back_once_rolling_and_the_model_lets_go():
   sm['modelV2'].action.desiredAcceleration = -0.3  # easing for a turn at 7 mph
   _run(planner, sm, 1)
   assert planner.launch_frames == 0 and planner.mpc.source == LongitudinalPlanSource.e2e
+
+
+def _behind_a_lead(gap_s=2.0, a_lead=0.0, prob=0.95, hold=True):
+  planner, sm = _planner_and_inputs(hold, follow=2)  # the car's setting: 1.05 s on Aggressive
+  sm['selfdriveState'].personality = log.LongitudinalPersonality.aggressive
+  sm['carState'].vCruise = 31.0 * 3.6  # set speed above the lead: following, not cruising
+  lead = sm['radarState'].leadOne
+  lead.present, lead.modelProb, lead.dRel, lead.vLead, lead.vLeadK, lead.aLeadK = True, prob, gap_s * V_EGO, V_EGO, V_EGO, a_lead
+  lead.vRel, lead.aLeadTau = 0.0, 1.5
+  return planner, sm
+
+
+def test_behind_a_steady_lead_the_follow_controller_closes_the_gap():
+  planner, sm = _behind_a_lead()
+  source, _ = _run(planner, sm, EXP_HOLD_FRAMES - 1)
+  assert source == LongitudinalPlanSource.e2e  # model flat at 0 until the lead has held steady 1 s
+  source, a_target = _run(planner, sm, 200)
+  assert source == LongitudinalPlanSource.lead0 and a_target > 0.2
+
+
+@pytest.mark.parametrize("model", [{"desiredAcceleration": -0.6}, {"shouldStop": True}])
+def test_behind_a_lead_the_model_braking_or_stopping_keeps_its_vote(model):
+  planner, sm = _behind_a_lead()
+  _run(planner, sm, EXP_HOLD_FRAMES + 40)
+  for k, v in model.items():
+    setattr(sm['modelV2'].action, k, v)
+  source, _ = _run(planner, sm, 1)
+  assert source == LongitudinalPlanSource.e2e
+
+
+@pytest.mark.parametrize("lead", [{"a_lead": -1.5}, {"prob": 0.6}, {"gap_s": 0.5}])
+def test_a_braking_unsure_or_close_lead_leaves_the_model_in_charge(lead):
+  planner, sm = _behind_a_lead(**lead)
+  source, a_target = _run(planner, sm, EXP_HOLD_FRAMES + 40)
+  assert planner.exp_open_road_frames == 0 and (source == LongitudinalPlanSource.e2e or a_target <= 0.0)
+
+
+def test_behind_a_lead_toggle_off_keeps_the_model_pace():
+  planner, sm = _behind_a_lead(hold=False)
+  source, a_target = _run(planner, sm, EXP_HOLD_FRAMES + 40)
+  assert source == LongitudinalPlanSource.e2e and abs(a_target) < 0.05
