@@ -1,8 +1,8 @@
 """Road speed-limit sign for the comma 4 onroad view (top-right), from plannerd's estimate.
 
 longitudinalPlan.speedLimit trusts the car's nav map (CAN 0x2F8) only on roads with lane lines or Tesla fleet
-data, else assumes 30 mph (selfdrive/controls/lib/speed_limit.py). An assumed limit shows as "30?" without the
-SPEED LIMIT legend, never red; when the estimate overrides the map, the map value shows small underneath.
+data, else assumes 30 mph (selfdrive/controls/lib/speed_limit.py). An assumed limit shows the bare number without
+the SPEED LIMIT legend, never red; when the estimate overrides the map, the map value shows small underneath.
 Display only: nothing here feeds the planner.
 Sign shapes after sunnypilot's selfdrive/ui/sunnypilot/onroad/speed_limit.py (MIT).
 """
@@ -81,7 +81,7 @@ class SpeedLimitSign(Widget):
     rl.draw_rectangle_rounded_lines_ex(rl.Rectangle(r.x + 4, r.y + 4, r.width - 8, r.height - 8), 0.2, 10, 4 if over else 2, accent)
     cx = r.x + r.width / 2
     if self._assumed:
-      self._text(self._font_bold, f"{self._limit}?", 34, cx, r.y + r.height / 2, black)
+      self._text(self._font_bold, str(self._limit), 40 if self._limit < 100 else 32, cx, r.y + r.height / 2, black)
       return
     self._text(self._font_semi, "SPEED", 15, cx, r.y + 17, black)
     self._text(self._font_semi, "LIMIT", 15, cx, r.y + 31, black)
@@ -91,5 +91,4 @@ class SpeedLimitSign(Widget):
     rl.draw_circle_v(c, RING_R, rl.color_alpha(rl.WHITE, alpha))
     rl.draw_ring(c, RING_R * 0.78, RING_R, 0, 360, 36, rl.color_alpha(RED, alpha))
     color = rl.color_alpha(RED if over else rl.BLACK, alpha)
-    text = f"{self._limit}?" if self._assumed else str(self._limit)
-    self._text(self._font_bold, text, 36 if self._limit < 100 else 28, c.x, c.y, color)
+    self._text(self._font_bold, str(self._limit), 36 if self._limit < 100 else 28, c.x, c.y, color)
