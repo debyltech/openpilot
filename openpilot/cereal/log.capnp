@@ -1262,6 +1262,14 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   accelBoost @40 :Float32;
   napFollowDistance @41 :UInt8;
   tFollow @42 :Float32;
+  speedLimit @43 :Float32;  # NAP: estimated road speed limit (m/s), 0 = none; display only
+  speedLimitSource @44 :SpeedLimitSource;
+
+  enum SpeedLimitSource {
+    unknown @0;
+    map @1;  # the Tesla map limit, trusted on a road with lane lines or fleet data
+    assumed @2;  # an unmarked road with no trusted limit: 30 mph assumed
+  }
 
 
   solverExecutionTime @35 :Float32;

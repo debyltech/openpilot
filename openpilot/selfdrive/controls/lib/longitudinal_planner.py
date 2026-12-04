@@ -10,6 +10,7 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
+from openpilot.selfdrive.controls.lib.speed_limit import SpeedLimitEstimator
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import (
   LongitudinalMpc,
   LongitudinalPlanSource,
@@ -101,6 +102,7 @@ class LongitudinalPlanner:
     self.dt = dt
     self.allow_throttle = True
     self.accel_boost = AccelBoost()
+    self.speed_limit = SpeedLimitEstimator()
 
     self._is_preap = (CP.brand == "tesla" and CP.carFingerprint == "TESLA_MODEL_S_PREAP"
                       and CP.openpilotLongitudinalControl and not CP.pcmCruise)
@@ -137,6 +139,8 @@ class LongitudinalPlanner:
       accel_coast = get_coast_accel(sm['carControl'].orientationNED[1])
     else:
       accel_coast = ACCEL_MAX
+
+    self.speed_limit.update(sm['carState'].mapSpeedLimit, sm['carState'].mapFleetSpeed, sm['modelV2'].laneLineProbs)
 
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, V_CRUISE_MAX)
@@ -268,5 +272,7 @@ class LongitudinalPlanner:
     longitudinalPlan.allowThrottle = bool(self.allow_throttle)
     longitudinalPlan.napFollowDistance = self.active_nap_follow_dist or 0
     longitudinalPlan.tFollow = self.t_follow
+    longitudinalPlan.speedLimit = float(self.speed_limit.limit)
+    longitudinalPlan.speedLimitSource = self.speed_limit.source
 
     pm.send('longitudinalPlan', plan_send)
