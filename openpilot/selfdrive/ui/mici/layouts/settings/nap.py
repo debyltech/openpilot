@@ -283,8 +283,8 @@ class NAPLayoutMici(NavScroller):
     always_show_max_speed = BigParamControl("always show max speed",
                                             "NAPAlwaysShowMaxSpeed")
 
-    # Road speed limit from offline OSM maps (mapd), top-right of the onroad view, engaged or not.
-    # Turning the sign off also stops mapd. Overspeed turns the sign red above the limit plus
+    # Road speed limit from the car's own nav map (MCU, CAN 0x2F8), top-right of the onroad view, engaged
+    # or not. Overspeed turns the sign red above the limit plus
     # max(10 %, 5 mph / 8 km/h). Both re-read every 5 s, no reboot.
     speed_limit_sign = BigParamControl("speed limit sign", "NAPSpeedLimitSign")
     speed_limit_overspeed = BigParamControl("overspeed warning", "NAPSpeedLimitOverspeed")

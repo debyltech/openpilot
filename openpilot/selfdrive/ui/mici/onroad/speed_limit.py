@@ -1,8 +1,8 @@
-"""Road speed-limit sign for the comma 4 onroad view (top-right), from mapd's OSM data.
+"""Road speed-limit sign for the comma 4 onroad view (top-right), from the car's own nav map.
 
-The limit comes from mapd (github.com/pfeiferj/openpilot-mapd, MIT), which publishes mapdOut from
-offline OpenStreetMap tiles; map data (c) OpenStreetMap contributors (ODbL). Display only: nothing
-here feeds the planner. Sign shapes after sunnypilot's selfdrive/ui/sunnypilot/onroad/speed_limit.py (MIT).
+carState.mapSpeedLimit is the MCU's map limit (CAN 0x2F8 UI_mppSpeedLimit, ~1 Hz). OSM limits via mapd
+were dropped: often wrong on rural roads. Display only: nothing here feeds the planner.
+Sign shapes after sunnypilot's selfdrive/ui/sunnypilot/onroad/speed_limit.py (MIT).
 """
 import pyray as rl
 from openpilot.common.constants import CV
@@ -12,7 +12,6 @@ from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
 
-MAX_VALID_LIMIT = 40.0  # m/s; mapd encodes an explicit "no limit" as 145 km/h
 HOLD_S = 5.0  # keep the last limit through short map/GPS dropouts
 OVERSPEED_FRACTION = 0.10
 OVERSPEED_MIN = {False: 5, True: 8}  # mph, km/h
@@ -44,12 +43,10 @@ class SpeedLimitSign(Widget):
     sm = ui_state.sm
     conv = CV.MS_TO_KPH if ui_state.is_metric else CV.MS_TO_MPH
     now = rl.get_time()
-    if sm.recv_frame['mapdOut'] >= ui_state.started_frame and sm.alive['mapdOut']:
-      md = sm['mapdOut']
-      if md.tileLoaded and 0 < md.speedLimit < MAX_VALID_LIMIT:
-        self._limit = round(md.speedLimit * conv)
-        self._last_valid_t = now
     cs = sm['carState']
+    if cs.mapSpeedLimit > 0:
+      self._limit = round(cs.mapSpeedLimit * conv)
+      self._last_valid_t = now
     v_ego = cs.vEgoCluster if cs.vEgoCluster != 0.0 else cs.vEgo
     self._speed = max(0.0, v_ego * conv)
     self._visible = ui_state.speed_limit_sign and now - self._last_valid_t < HOLD_S
