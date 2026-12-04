@@ -44,11 +44,10 @@ DESIRES = {
 
 
 class DesireHelper:
-  def __init__(self, hold_blinker: bool = True, turn_desire: bool = False):
+  def __init__(self, hold_blinker: bool = True):
     # hold_blinker: openpilot drives the indicator (NAPLaneChangeBlinker). Off, the lamp follows the stalk, so
     # returning the stalk to center cancels an armed change like stock openpilot.
     self.hold_blinker = hold_blinker
-    self.turn_desire = turn_desire  # part of NAP co-op steering
     self.turn_direction = LaneChangeDirection.none
     self.turn_frames = 0
     self.lane_change_state = LaneChangeState.off
@@ -197,7 +196,7 @@ class DesireHelper:
 
     # Turn desire only with no lane change armed or running: an armed one resets below 20 mph, a running one finishes.
     speed_limit = TURN_DESIRE_SPEED_OFF if self.turn_direction != LaneChangeDirection.none else TURN_DESIRE_SPEED_ON
-    if (self.turn_desire and lateral_active and one_blinker and v_ego < speed_limit and
+    if (lateral_active and one_blinker and v_ego < speed_limit and
         self.lane_change_state == LaneChangeState.off):
       self.turn_direction = LaneChangeDirection.left if carstate.leftBlinker else LaneChangeDirection.right
       self.turn_frames += 1

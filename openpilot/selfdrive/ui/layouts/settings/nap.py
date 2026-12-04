@@ -116,12 +116,6 @@ class NAPLayout(Widget):
       needs_reboot=True,
     )
 
-    self._add_toggle(
-      NAPParamKeys.ADAPTIVE_ACCEL,
-      "Adaptive Accel Limits",
-      "Reduces acceleration authority when close to a lead car to prevent overshoot. Full accel on open road or when closing a large gap.",
-    )
-
     follow_dist = self._params.get(NAPParamKeys.FOLLOW_DISTANCE, return_default=True)
     self._follow_buttons = multiple_button_item(
       "Follow Distance",
@@ -132,6 +126,29 @@ class NAPLayout(Widget):
       callback=self._on_follow_distance,
     )
     self._main_items.append(self._follow_buttons)
+
+    # Read at fingerprint, so a change applies on the next drive.
+    self._coop_steer_buttons = multiple_button_item(
+      "Co-op Steering",
+      "Strict: a hard push past the EPAS disengages. Flexible: steering pauses while you hold the wheel and resumes after you let go.",
+      buttons=["Strict", "Flexible"],
+      button_width=200,
+      selected_index=self._coop_steer_index(),
+      callback=self._on_coop_steer_mode,
+    )
+    self._coop_steer_buttons.action_item.set_enabled(ui_state.is_offroad)
+    self._main_items.append(self._coop_steer_buttons)
+
+    self._gas_override_buttons = multiple_button_item(
+      "Gas Override",
+      "Faster only: a press below openpilot's pedal is ignored; pressing past it speeds up. Full: any press takes over the pedal.",
+      buttons=["Faster only", "Full"],
+      button_width=200,
+      selected_index=self._gas_override_index(),
+      callback=self._on_gas_override,
+    )
+    self._gas_override_buttons.action_item.set_enabled(ui_state.is_offroad)
+    self._main_items.append(self._gas_override_buttons)
 
     # ── Section 2: Pedal Hardware ──
     self._main_items.append(section_header_item("Pedal Hardware"))
@@ -179,13 +196,6 @@ class NAPLayout(Widget):
     # ── Section 4: iBooster / Braking (not yet implemented — grayed out) ──
     self._main_items.append(section_header_item("iBooster / Braking"))
 
-    self._add_toggle(
-      NAPParamKeys.IBOOSTER_ENABLED,
-      "iBooster Enabled",
-      "Enable the iBooster brake-by-wire system for electronic braking. (Not yet implemented)",
-      enabled=False,
-    )
-
     brake_factor = self._params.get(NAPParamKeys.BRAKE_FACTOR, return_default=True)
     self._brake_factor_buttons = multiple_button_item(
       "Brake Factor",
@@ -198,19 +208,10 @@ class NAPLayout(Widget):
     self._brake_factor_buttons.action_item.set_enabled(False)
     self._main_items.append(self._brake_factor_buttons)
 
-    # ── Section 5: Advanced ──
-    self._main_items.append(section_header_item("Advanced"))
-
-    # Force Pre-AP is always on for now — grayed out in the ON position
+    # Force Pre-AP is always on: car_helpers reads it to pin the fingerprint
     self._params.put_bool(NAPParamKeys.FORCE_PRE_AP, True)
-    self._add_toggle(
-      NAPParamKeys.FORCE_PRE_AP,
-      "Force Pre-AP Mode",
-      "Force the system to treat this vehicle as a Pre-Autopilot Tesla.",
-      enabled=False,
-    )
 
-    # ── Section 6: Actions ──
+    # ── Section 5: Actions ──
     self._main_items.append(section_header_item("Actions"))
 
     self._backup_epas_btn = button_item(
@@ -394,6 +395,18 @@ class NAPLayout(Widget):
 
   def _on_follow_distance(self, index: int):
     self._params.put(NAPParamKeys.FOLLOW_DISTANCE, index + 2)
+
+  def _coop_steer_index(self) -> int:
+    return 1 if self._params.get(NAPParamKeys.COOP_STEER_MODE, return_default=True) == 1 else 0
+
+  def _on_coop_steer_mode(self, index: int):
+    self._params.put(NAPParamKeys.COOP_STEER_MODE, index)
+
+  def _gas_override_index(self) -> int:
+    return 1 if self._params.get(NAPParamKeys.GAS_OVERRIDE, return_default=True) == 1 else 0
+
+  def _on_gas_override(self, index: int):
+    self._params.put(NAPParamKeys.GAS_OVERRIDE, index)
 
   def _on_pedal_can_bus(self, index: int):
     self._params.put(NAPParamKeys.PEDAL_CAN_BUS, PEDAL_CAN_BUS_VALUES[index])
@@ -617,7 +630,7 @@ class NAPLayout(Widget):
         self._params.put_bool(key, default)
       elif isinstance(default, (int, float)):
         self._params.put(key, default)
-    # Force Pre-AP is locked on in the panel but DEFAULTS keeps it off
+    # Force Pre-AP is always on but DEFAULTS keeps it off
     # for non-UI consumers. Re-apply the lock after the wholesale loop
     # so reset doesn't silently flip the invariant.
     self._params.put_bool(NAPParamKeys.FORCE_PRE_AP, True)
@@ -650,6 +663,9 @@ class NAPLayout(Widget):
     follow_dist = self._params.get(NAPParamKeys.FOLLOW_DISTANCE, return_default=True)
     self._follow_buttons.action_item.set_selected_button(
       max(0, min(2, follow_dist - 2)))
+
+    self._coop_steer_buttons.action_item.set_selected_button(self._coop_steer_index())
+    self._gas_override_buttons.action_item.set_selected_button(self._gas_override_index())
 
     pedal_bus = self._params.get(NAPParamKeys.PEDAL_CAN_BUS, return_default=True)
     self._pedal_bus_buttons.action_item.set_selected_button(

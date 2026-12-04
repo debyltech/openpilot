@@ -21,11 +21,6 @@ class _ManeuverParams:
     assert key == "NAPFollowDistance"
     return self.nap_follow_dist
 
-  @staticmethod
-  def get_bool(key):
-    assert key in ("NAPAdaptiveAccel", "NAPExpHoldSetSpeed")
-    return False
-
 
 class Plant:
   messaging_initialized = False

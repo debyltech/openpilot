@@ -12,14 +12,7 @@ from opendbc.car.tesla.pedal.controller import PEDAL_RAMP_RATE_DOWN, PEDAL_RAMP_
 from openpilot.selfdrive.controls.controlsd import PREAP_GRADE_LOOKAHEAD_S
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longcontrol import LongControl
-from openpilot.selfdrive.controls.lib import longitudinal_planner
-from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import (
-  LongitudinalPlanSource,
-  T_IDXS,
-  get_safe_obstacle_distance,
-  get_stopped_equivalence_factor,
-  get_T_FOLLOW,
-)
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import get_T_FOLLOW
 from openpilot.selfdrive.controls.lib.longitudinal_planner import NAP_FOLLOW_SETTLE_FRAMES, LongitudinalPlanner
 from openpilot.selfdrive.controls.tests.test_following_distance import run_following_distance_simulation
 from openpilot.selfdrive.modeld.constants import ModelConstants
@@ -67,9 +60,8 @@ class _CapturingPubMaster:
 
 
 class _MutablePlannerParams:
-  def __init__(self, nap_follow_dist, adaptive_accel=False):
+  def __init__(self, nap_follow_dist):
     self.nap_follow_dist = nap_follow_dist
-    self.adaptive_accel = adaptive_accel
 
   def __bool__(self):
     return False
@@ -78,34 +70,6 @@ class _MutablePlannerParams:
     assert return_default
     assert key == "NAPFollowDistance"
     return self.nap_follow_dist
-
-  def get_bool(self, key):
-    assert key in ("NAPAdaptiveAccel", "NAPExpHoldSetSpeed")
-    return self.adaptive_accel if key == "NAPAdaptiveAccel" else False
-
-
-class _ConstantAccelerationMpc:
-  def __init__(self, speed_mps, acceleration_mps2):
-    self.v_solution = speed_mps + acceleration_mps2 * T_IDXS
-    self.a_solution = np.full(len(T_IDXS), acceleration_mps2)
-    self.j_solution = np.zeros(len(T_IDXS) - 1)
-    self.params = np.zeros((len(T_IDXS), 6))
-    self.source = LongitudinalPlanSource.cruise
-    self.crash_cnt = 0
-    self.solve_time = 0.0
-    self.captured_t_follow = None
-
-  @staticmethod
-  def set_weights(prev_accel_constraint, personality):
-    pass
-
-  @staticmethod
-  def set_cur_state(speed_mps, acceleration_mps2):
-    pass
-
-  def update(self, radar_state, personality=None, t_follow=None):
-    self.captured_t_follow = t_follow
-    self.params[:, 4] = t_follow
 
 
 def _make_preap_params():
@@ -150,12 +114,6 @@ def _make_planner_inputs(speed_mps):
     "vehicleParameters": live_parameters,
     "modelV2": model,
   })
-
-
-def _physical_lead_distance(v_ego, v_lead, t_follow, obstacle_ratio):
-  safe_obstacle_distance = get_safe_obstacle_distance(v_ego, t_follow)
-  lead_obstacle_distance = obstacle_ratio * safe_obstacle_distance
-  return lead_obstacle_distance - get_stopped_equivalence_factor(max(v_lead, 0.0))
 
 
 def _full_loop_pitch(elapsed_s):
@@ -215,7 +173,7 @@ def _run_full_closed_loop_following(
   planner_target_mps2 = 0.0
   vdas_target_mps2 = 0.0
 
-  params = _MutablePlannerParams(nap_follow_dist=nap_follow_dist, adaptive_accel=True)
+  params = _MutablePlannerParams(nap_follow_dist=nap_follow_dist)
   car_params = _make_preap_params()
   car_params.longitudinalActuatorDelay = FULL_LOOP_PLANT_DELAY_S
   planner = LongitudinalPlanner(car_params, init_v=speed_mps, params=params)
@@ -320,65 +278,6 @@ def _run_full_closed_loop_following(
     ))
 
   return np.array(samples), np.array(pedal_samples)
-
-
-@pytest.mark.parametrize(("lead_speed", "obstacle_ratio", "expected_strength"), [
-  (30.0, 1.0, 1.0),
-  (30.0, 1.2, 1.0),
-  (30.0, 1.35, 0.5),
-  (30.0, 1.5, 0.0),
-  (20.0, 1.35, 0.5),
-  (-5.0, 1.35, 0.5),
-])
-def test_preap_follow_cap_uses_obstacle_equivalent_distance(lead_speed, obstacle_ratio, expected_strength):
-  speed_mps = 30.0
-  t_follow = NAP_FOLLOW_TIMES_S[-1]
-  lead_distance = _physical_lead_distance(speed_mps, lead_speed, t_follow, obstacle_ratio)
-
-  cap_strength = longitudinal_planner.get_preap_follow_cap_strength(
-    speed_mps,
-    lead_distance,
-    lead_speed,
-    t_follow,
-  )
-
-  assert cap_strength == pytest.approx(expected_strength)
-
-
-def test_planner_adaptive_cap_changes_the_delivered_acceleration_for_unequal_speed_lead():
-  speed_mps = 30.0
-  lead_speed_mps = 35.0
-  obstacle_ratio = 1.35
-  t_follow = NAP_FOLLOW_TIMES_S[-1]
-  params = _MutablePlannerParams(nap_follow_dist=4, adaptive_accel=True)
-  planner = LongitudinalPlanner(_make_preap_params(), init_v=speed_mps, params=params)
-  planner.mpc = _ConstantAccelerationMpc(speed_mps, acceleration_mps2=1.5)
-  inputs = _make_planner_inputs(speed_mps)
-  # v0.11.2 plans cruise outside the MPC: set the cruise speed high so the open-road accel limit,
-  # not holding set speed, is what the adaptive cap acts on.
-  inputs["carState"].vCruise = 200.0
-  lead = inputs["radarState"].leadOne
-  lead.present = True
-  lead.dRel = _physical_lead_distance(speed_mps, lead_speed_mps, t_follow, obstacle_ratio)
-  lead.vLead = lead_speed_mps
-
-  for _ in range(32):
-    planner.update(inputs)
-
-  open_road_limit = longitudinal_planner.get_max_accel(speed_mps)
-  follow_limit = longitudinal_planner._get_preap_follow_limit(speed_mps)
-  cap_strength = longitudinal_planner.get_preap_follow_cap_strength(
-    speed_mps,
-    lead.dRel,
-    lead_speed_mps,
-    t_follow,
-  )
-  expected_adaptive_limit = open_road_limit * (1.0 - cap_strength) + follow_limit * cap_strength
-
-  assert cap_strength == pytest.approx(0.5)
-  assert planner.mpc.captured_t_follow == t_follow
-  assert planner.output_a_target == pytest.approx(expected_adaptive_limit)
-  assert planner.output_a_target < open_road_limit
 
 
 def test_planner_publishes_the_follow_policy_used_by_mpc():

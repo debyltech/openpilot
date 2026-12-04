@@ -14,8 +14,6 @@ from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import (
   LongitudinalMpc,
   LongitudinalPlanSource,
   NAP_T_FOLLOW,
-  get_safe_obstacle_distance,
-  get_stopped_equivalence_factor,
   get_T_FOLLOW,
 )
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
@@ -65,28 +63,6 @@ LAUNCH_MOVING_SPEED = 2.0  # m/s
 LAUNCH_MAX_FRAMES = int(10.0 / DT_MDL)
 
 
-# Pre-AP follow-mode accel cap: imported lazily to avoid circular deps
-_preap_follow_cache = None
-def _get_preap_follow_limit(v_ego):
-  global _preap_follow_cache
-  if _preap_follow_cache is None:
-    try:
-      from opendbc.car.tesla.preap.constants import ACCEL_PREAP_BP, ACCEL_PREAP_FOLLOW
-      _preap_follow_cache = (ACCEL_PREAP_BP, ACCEL_PREAP_FOLLOW)
-    except ImportError:
-      _preap_follow_cache = (None, None)
-  bp, v = _preap_follow_cache
-  if bp is None:
-    return None
-  return float(np.interp(v_ego, bp, v))
-
-
-def get_preap_follow_cap_strength(v_ego, lead_distance, lead_speed, t_follow):
-  lead_obstacle_distance = lead_distance + get_stopped_equivalence_factor(max(lead_speed, 0.0))
-  safe_obstacle_distance = get_safe_obstacle_distance(v_ego, t_follow)
-  equivalent_ratio = lead_obstacle_distance / max(safe_obstacle_distance, 1.0)
-  return float(np.clip(1.0 - (equivalent_ratio - 1.2) / 0.3, 0.0, 1.0))
-
 # Lookup table for turns
 _A_TOTAL_MAX_V = [1.7, 3.2]
 _A_TOTAL_MAX_BP = [20., 40.]
@@ -130,8 +106,6 @@ class LongitudinalPlanner:
                       and CP.openpilotLongitudinalControl and not CP.pcmCruise)
     self._params = Params() if params is None else params
     self.nap_follow_dist = self._params.get("NAPFollowDistance", return_default=True) if self._is_preap else None
-    self.nap_adaptive_accel = self._params.get_bool("NAPAdaptiveAccel") if self._is_preap else False
-    self.nap_exp_hold_speed = self._params.get_bool("NAPExpHoldSetSpeed") if self._is_preap else False
     self.exp_open_road_frames = 0
     self.launch_frames = 0
     self._coop_paused_prev = False
@@ -158,8 +132,6 @@ class LongitudinalPlanner:
         self._nap_follow_setting, self._nap_follow_setting_frame = setting, self._frame
       if self._frame - self._nap_follow_setting_frame >= NAP_FOLLOW_SETTLE_FRAMES:
         self.nap_follow_dist = setting
-      self.nap_adaptive_accel = self._params.get_bool("NAPAdaptiveAccel")
-      self.nap_exp_hold_speed = self._params.get_bool("NAPExpHoldSetSpeed")
 
     if len(sm['carControl'].orientationNED) == 3:
       accel_coast = get_coast_accel(sm['carControl'].orientationNED[1])
@@ -240,7 +212,7 @@ class LongitudinalPlanner:
     lead = sm['radarState'].leadOne
     steady_lead = (lead.present and lead.modelProb >= FOLLOW_HOLD_PROB and lead.aLeadK > FOLLOW_HOLD_LEAD_ACCEL
                    and lead.dRel > FOLLOW_HOLD_MIN_GAP * self.t_follow * v_ego)
-    open_road = (experimental and self.nap_exp_hold_speed and v_ego > EXP_HOLD_MIN_SPEED
+    open_road = (experimental and self._is_preap and v_ego > EXP_HOLD_MIN_SPEED
                  and (not lead.present or steady_lead) and not output_should_stop_e2e
                  and output_a_target_e2e > EXP_HOLD_MODEL_ACCEL
                  and len(model_v) > 0 and min(model_v) >= v_ego - (FOLLOW_HOLD_PLAN_DROP if lead.present else EXP_HOLD_PLAN_DROP))
@@ -268,17 +240,6 @@ class LongitudinalPlanner:
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
-
-    # Pre-AP adaptive accel: cap positive accel only when the lead's obstacle-equivalent distance is
-    # close (full cap below 1.2x the safe distance, none above 1.5x) to stop overshoot -> regen ->
-    # overshoot oscillation. It only ever lowers the target.
-    if self._is_preap and self.nap_adaptive_accel and lead.present and self.output_a_target > 0.0:
-      follow_limit = _get_preap_follow_limit(v_ego)
-      if follow_limit is not None:
-        cap_strength = get_preap_follow_cap_strength(v_ego, lead.dRel, lead.vLead, self.t_follow)
-        if cap_strength > 0:
-          cap = self.output_a_target * (1.0 - cap_strength) + follow_limit * cap_strength
-          self.output_a_target = min(self.output_a_target, cap)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0
 

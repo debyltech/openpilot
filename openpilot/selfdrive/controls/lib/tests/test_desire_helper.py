@@ -241,7 +241,7 @@ MPH = CV.MPH_TO_MS
 
 
 def test_turn_desire_below_19_mph_with_a_blinker_repulses():
-  dh = DesireHelper(turn_desire=True)
+  dh = DesireHelper()
   desires = []
   for _ in range(TURN_DESIRE_REPULSE_FRAMES + 2):
     dh.update(FakeCarState(v_ego=10 * MPH, left=True), True, 0.0)
@@ -254,7 +254,7 @@ def test_turn_desire_below_19_mph_with_a_blinker_repulses():
 
 
 def test_turn_desire_holds_to_21_mph_and_starts_only_below_19():
-  dh = DesireHelper(turn_desire=True)
+  dh = DesireHelper()
   _tick(dh, FakeCarState(v_ego=19.5 * MPH, left=True), n=5)
   assert dh.turn_direction == LaneChangeDirection.none  # 19-20 mph: neither a lane change nor a turn
   _tick(dh, FakeCarState(v_ego=18 * MPH, left=True))
@@ -265,7 +265,7 @@ def test_turn_desire_holds_to_21_mph_and_starts_only_below_19():
 
 
 def test_blinker_on_at_50_mph_becomes_a_turn_when_slowing():
-  dh = DesireHelper(turn_desire=True)
+  dh = DesireHelper()
   dh.update(FakeCarState(v_ego=50 * MPH), True, 0.0)
   _tick(dh, FakeCarState(v_ego=50 * MPH, left=True, lever=1), n=3)
   assert dh.lane_change_state == LaneChangeState.preLaneChange and dh.turn_direction == LaneChangeDirection.none
@@ -275,7 +275,7 @@ def test_blinker_on_at_50_mph_becomes_a_turn_when_slowing():
 
 
 def test_a_running_lane_change_finishes_before_any_turn():
-  dh = DesireHelper(turn_desire=True)
+  dh = DesireHelper()
   _arm_left(dh)
   _tick(dh, _nudge_left())
   assert dh.lane_change_state == LaneChangeState.laneChangeStarting
@@ -283,10 +283,7 @@ def test_a_running_lane_change_finishes_before_any_turn():
   assert dh.desire == log.Desire.laneChangeLeft and dh.turn_direction == LaneChangeDirection.none
 
 
-def test_no_turn_desire_without_co_op_steering_or_lateral():
-  off = DesireHelper(turn_desire=False)
-  _tick(off, FakeCarState(v_ego=10 * MPH, left=True), n=5)
-  assert off.desire == log.Desire.none and off.turn_direction == LaneChangeDirection.none
-  dh = DesireHelper(turn_desire=True)
+def test_no_turn_desire_without_lateral():
+  dh = DesireHelper()
   dh.update(FakeCarState(v_ego=10 * MPH, left=True), lateral_active=False, lane_change_prob=0.0)
   assert dh.desire == log.Desire.none

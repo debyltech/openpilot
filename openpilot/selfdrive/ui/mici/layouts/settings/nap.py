@@ -221,21 +221,29 @@ class NAPLayoutMici(NavScroller):
                                      toggle_callback=_reboot_on_toggle)
     pedal_enabled.set_enabled(ui_state.is_offroad)
 
-    adaptive_accel = BigParamControl("adaptive accel limits", NAPParamKeys.ADAPTIVE_ACCEL)
-    # beta: a light push (1-2 Nm) on a near-still wheel above 15 mph moves openpilot with you; a hard push still disengages
-    coop_steering = BigParamControl("co-op steering (beta)", NAPParamKeys.COOP_STEERING)
+    # faster only: a press below openpilot's pedal is ignored, pressing past it speeds up; full: any press takes
+    # over the pedal. Read at fingerprint, so it applies on the next drive.
+    gas_override = BigMultiValueParamToggle(
+      "gas override",
+      NAPParamKeys.GAS_OVERRIDE,
+      values=[0, 1],
+      labels=["faster only", "full"],
+      default_value=0,
+    )
+    gas_override.set_enabled(ui_state.is_offroad)
+
+    # strict: a hard push past the EPAS disengages; flexible: steering pauses while the driver holds the
+    # wheel and resumes after they let go. Read at fingerprint, so it applies on the next drive.
+    coop_steer_mode = BigMultiValueParamToggle(
+      "co-op steering",
+      NAPParamKeys.COOP_STEER_MODE,
+      values=[0, 1],
+      labels=["strict", "flexible"],
+      default_value=0,
+    )
+    coop_steer_mode.set_enabled(ui_state.is_offroad)
     # on: openpilot keeps the turn signal on through an armed lane change; off: the stalk alone drives it (next drive)
     lane_change_blinker = BigParamControl("hold turn signal for lane change", NAPParamKeys.LANE_CHANGE_BLINKER)
-
-    # Experimental only: braking while openpilot is already slowing pauses pedal long and keeps the
-    # set speed; lifting off resumes, at a stop too. A hard (-4.5 m/s²) or 20 s press drops it as today.
-    # From a stop: in D with the brake held, engage with the stalk (up/down sets the max), lift off to go.
-    coop_braking = BigParamControl("co-op braking (beta)", NAPParamKeys.COOP_BRAKING)
-    # Experimental: with nothing ahead and the model's plan not slowing, cruise to the set speed
-    # instead of the model's own (often slower) pace. Read every second, no reboot.
-    exp_hold_set_speed = BigParamControl("experimental: hold set speed", "NAPExpHoldSetSpeed")
-    exp_hold_set_speed.set_enabled(lambda: ui_state.experimental_mode)
-    coop_braking.set_enabled(lambda: ui_state.experimental_mode)
 
     # ── Pedal hardware ───────────────────────────────
     # default_value=2 matches NAPPedalCanBus declared default in params_keys.h
@@ -266,10 +274,6 @@ class NAPLayoutMici(NavScroller):
     radar_settings_btn = BigButton("radar settings", "open")
     radar_settings_btn.set_click_callback(lambda: gui_app.push_widget(RadarSettingsLayoutMici()))
 
-    # ── iBooster (locked off) ────────────────────────
-    ibooster_enabled = BigParamControl("ibooster enabled", NAPParamKeys.IBOOSTER_ENABLED)
-    ibooster_enabled.set_enabled(False)
-
     # ── Display ──────────────────────────────────────
     # Pins the onroad MAX box up for the whole drive instead of letting it fade
     # a moment after the set speed settles, and moves the driver-monitoring icon
@@ -284,10 +288,6 @@ class NAPLayoutMici(NavScroller):
     # max(10 %, 5 mph / 8 km/h). Both re-read every 5 s, no reboot.
     speed_limit_sign = BigParamControl("speed limit sign", "NAPSpeedLimitSign")
     speed_limit_overspeed = BigParamControl("overspeed warning", "NAPSpeedLimitOverspeed")
-
-    # ── Advanced (locked on) ─────────────────────────
-    force_pre_ap = BigParamControl("force pre-ap mode", NAPParamKeys.FORCE_PRE_AP)
-    force_pre_ap.set_enabled(False)
 
     # ── Actions ──────────────────────────────────────
     backup_epas_btn = BigButton("backup epas", "extract")
@@ -317,20 +317,16 @@ class NAPLayoutMici(NavScroller):
       follow_distance,
       regen_profile,
       pedal_enabled,
-      adaptive_accel,
-      coop_braking,
-      exp_hold_set_speed,
-      coop_steering,
+      gas_override,
+      coop_steer_mode,
       lane_change_blinker,
       pedal_can_bus,
       pedal_calib_status,
       calibrate_pedal_btn,
       radar_settings_btn,
-      ibooster_enabled,
       always_show_max_speed,
       speed_limit_sign,
       speed_limit_overspeed,
-      force_pre_ap,
       backup_epas_btn,
       flash_epas_btn,
       restore_epas_btn,
