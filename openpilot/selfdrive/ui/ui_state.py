@@ -67,6 +67,7 @@ class UIState:
         "longitudinalPlan",
         "gpsLocationExternal",
         "gpsLocation",
+        "mapdOut",
         "navInstruction",
         "carOutput",
         "carControl",

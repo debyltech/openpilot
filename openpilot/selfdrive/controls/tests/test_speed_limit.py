@@ -1,48 +1,49 @@
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
-from openpilot.selfdrive.controls.lib.speed_limit import SpeedLimitEstimator, Source
+from openpilot.selfdrive.controls.lib.speed_limit import SpeedLimitEstimator, Source, HighwayClass
 
 MARKED = [0.1, 0.97, 0.97, 0.1]
 UNMARKED = [0.0, 0.1, 0.1, 0.0]
+MPH = CV.MPH_TO_MS
 
 
-def drive(est, seconds, limit_mph, lines, fleet=0.0):
+def drive(est, seconds, osm_mph=0, cls=HighwayClass.unknown, lines=MARKED, next_mph=0, next_m=0.0, v_mph=40):
   for _ in range(round(seconds / DT_MDL)):
-    est.update(limit_mph * CV.MPH_TO_MS, fleet, lines)
+    est.update(osm_mph * MPH, next_mph * MPH, next_m, cls, lines, v_mph * MPH)
   return round(est.limit * CV.MS_TO_MPH), est.source
 
 
-def test_backroad_55_is_assumed_30():
-  assert drive(SpeedLimitEstimator(), 10, 55, UNMARKED) == (30, Source.assumed)
+def test_osm_limit_is_shown():
+  assert drive(SpeedLimitEstimator(), 3, osm_mph=40, cls=HighwayClass.secondary) == (40, Source.osm)
 
 
-def test_turn_onto_marked_state_road_trusts_the_map():
+def test_minor_road_without_osm_limit_assumes_30():
+  assert drive(SpeedLimitEstimator(), 3, cls=HighwayClass.residential) == (30, Source.assumed)
+
+
+def test_unmarked_road_without_map_data_assumes_30():
+  assert drive(SpeedLimitEstimator(), 3, lines=UNMARKED) == (30, Source.assumed)
+
+
+def test_major_road_without_osm_limit_shows_nothing():
+  assert drive(SpeedLimitEstimator(), 3, cls=HighwayClass.tertiary, lines=UNMARKED) == (0, Source.unknown)
+
+
+def test_lower_limit_ahead_shows_before_the_sign():
   est = SpeedLimitEstimator()
-  drive(est, 10, 55, UNMARKED)
-  assert drive(est, 1, 50, MARKED) == (30, Source.assumed)  # lines still building, and the 2 s rule
-  assert drive(est, 6, 50, MARKED) == (50, Source.map)
+  drive(est, 3, osm_mph=50, cls=HighwayClass.secondary)
+  assert drive(est, 1.5, osm_mph=50, cls=HighwayClass.secondary, next_mph=35, next_m=150.0, v_mph=50) == (50, Source.osm)  # ~6.7 s away
+  assert drive(est, 1.5, osm_mph=50, cls=HighwayClass.secondary, next_mph=35, next_m=80.0, v_mph=50) == (35, Source.osm)  # ~3.6 s away
 
 
-def test_fleet_data_vouches_without_lines():
-  assert drive(SpeedLimitEstimator(), 5, 55, UNMARKED, fleet=24.0) == (55, Source.map)
-
-
-def test_fleet_from_the_previous_road_does_not_vouch_for_the_next():
+def test_higher_limit_ahead_waits_for_the_sign():
   est = SpeedLimitEstimator()
-  drive(est, 5, 50, UNMARKED, fleet=24.0)
-  assert drive(est, 5, 55, UNMARKED) == (30, Source.assumed)
+  drive(est, 3, osm_mph=35, cls=HighwayClass.secondary)
+  assert drive(est, 3, osm_mph=35, cls=HighwayClass.secondary, next_mph=50, next_m=20.0) == (35, Source.osm)
 
 
-def test_one_second_blip_is_ignored():
+def test_short_blip_is_ignored():
   est = SpeedLimitEstimator()
-  drive(est, 10, 50, MARKED)
-  drive(est, 1, 40, MARKED)
-  assert drive(est, 1, 50, MARKED) == (50, Source.map)
-
-
-def test_low_map_value_passes_without_evidence():
-  assert drive(SpeedLimitEstimator(), 5, 25, UNMARKED) == (25, Source.map)
-
-
-def test_unknown_on_a_real_road_shows_nothing():
-  assert drive(SpeedLimitEstimator(), 10, 0, MARKED) == (0, Source.unknown)
+  drive(est, 3, osm_mph=50, cls=HighwayClass.secondary)
+  drive(est, 0.5, osm_mph=40, cls=HighwayClass.secondary)
+  assert drive(est, 1, osm_mph=50, cls=HighwayClass.secondary) == (50, Source.osm)

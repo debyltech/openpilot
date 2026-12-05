@@ -19,13 +19,18 @@ def main():
   ldw = LaneDepartureWarning()
   longitudinal_planner = LongitudinalPlanner(CP)
   pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance'])
-  sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'vehicleParameters', 'radarState', 'modelV2', 'selfdriveState'],
-                           poll='modelV2')
+  # mapdOut only feeds the speed-limit sign, and mapd runs only while the sign is on: it never invalidates the plan
+  sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'vehicleParameters', 'radarState', 'modelV2', 'selfdriveState',
+                            'mapdOut'], poll='modelV2', ignore_alive=['mapdOut'], ignore_avg_freq=['mapdOut'], ignore_valid=['mapdOut'])
 
   while True:
     sm.update()
     if sm.updated['modelV2']:
       longitudinal_planner.update(sm)
+      md = sm['mapdOut'] if sm.alive['mapdOut'] and sm['mapdOut'].tileLoaded else None
+      longitudinal_planner.speed_limit.update(md.speedLimit if md else 0.0, md.nextSpeedLimit if md else 0.0,
+                                              md.nextSpeedLimitDistance if md else 0.0,
+                                              md.highwayClass if md else 0, sm['modelV2'].laneLineProbs, sm['carState'].vEgo)
       longitudinal_planner.publish(sm, pm)
 
       ldw.update(sm.frame, sm['modelV2'], sm['carState'], sm['carControl'])

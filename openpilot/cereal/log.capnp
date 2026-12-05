@@ -1267,8 +1267,9 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
 
   enum SpeedLimitSource {
     unknown @0;
-    map @1;  # the Tesla map limit, trusted on a road with lane lines or fleet data
-    assumed @2;  # an unmarked road with no trusted limit: 30 mph assumed
+    osm @1;  # OSM maxspeed via mapd (or its lower limit just ahead)
+    assumed @2;  # a minor or unmarked road with no OSM limit: 30 mph assumed
+    camera @3;  # a speed-limit sign read by the camera (not built yet)
   }
 
 
@@ -2684,9 +2685,10 @@ struct Event {
     customReserved14 @140 :Custom.CustomReserved14;
     customReserved15 @141 :Custom.CustomReserved15;
     customReserved16 @142 :Custom.CustomReserved16;
-    customReserved17 @143 :Custom.CustomReserved17;
-    customReserved18 @144 :Custom.CustomReserved18;
-    customReserved19 @145 :Custom.CustomReserved19;
+    # mapd (OSM speed limits), github.com/pfeiferj/openpilot-mapd
+    mapdExtendedOut @143 :Custom.MapdExtendedOut;
+    mapdIn @144 :Custom.MapdIn;
+    mapdOut @145 :Custom.MapdOut;
 
     # *********** legacy + deprecated ***********
     model @9 :Deprecated.ModelData; # TODO: rename modelV2 and mark this as deprecated
