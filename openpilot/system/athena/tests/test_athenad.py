@@ -289,6 +289,11 @@ class TestAthenadMethods(OpenpilotTestCase):
     resp = dispatcher["uploadFileToUrl"]("qlog.zst", url2, {})
     assert resp == {'enqueued': 0, 'items': []}
 
+  def test_upload_rlog_refused(self, host):
+    self._create_file('rlog.zst')
+    resp = dispatcher["uploadFileToUrl"]("rlog.zst", f"{host}/rlog.zst", {})
+    assert resp == {'enqueued': 0, 'items': [], 'failed': ['rlog.zst']}
+
   def test_upload_file_to_url_does_not_exist(self, host):
     not_exists_resp = dispatcher["uploadFileToUrl"]("does_not_exist.zst", "http://localhost:1238", {})
     assert not_exists_resp == {'enqueued': 0, 'items': [], 'failed': ['does_not_exist.zst']}
