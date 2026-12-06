@@ -31,8 +31,8 @@ class SpeedLimitEstimator:
     self._marked = False
     self._candidate = None
     self._candidate_time = 0.0
-    self._camera = 0.0
-    self._camera_id = 0
+    self.camera = 0.0
+    self.camera_id = 0
     self._camera_road = ''
     self._off_road_time = 0.0
 
@@ -40,21 +40,21 @@ class SpeedLimitEstimator:
              lane_line_probs, v_ego: float, camera_limit: float = 0.0, camera_id: int = 0, road: str = '') -> None:
     """OSM values from mapdOut (m/s, m), 0 when mapd is off or has no tile. Camera: speedSign's held sign and its id
     (a new id is a new sign). road: mapd's way ref or name, '' when unknown."""
-    if camera_id != self._camera_id:
-      self._camera_id, self._camera, self._camera_road, self._off_road_time = camera_id, camera_limit, road, 0.0
-    if self._camera and road:
+    if camera_id != self.camera_id:
+      self.camera_id, self.camera, self._camera_road, self._off_road_time = camera_id, camera_limit, road, 0.0
+    if self.camera and road:
       if not self._camera_road:
         self._camera_road = road  # read before map matching knew the road
       self._off_road_time = self._off_road_time + DT_MDL if road != self._camera_road else 0.0
       if self._off_road_time >= ROAD_CHANGE_TIME:
-        self._camera = 0.0
+        self.camera = 0.0
 
     if len(lane_line_probs) == 4:
       self._lines += DT_MDL / LINES_TAU * ((lane_line_probs[1] + lane_line_probs[2]) / 2 - self._lines)
     self._marked = self._lines > LINES_ON or (self._marked and self._lines >= LINES_OFF)
 
-    if self._camera > 0:
-      target = (self._camera, Source.camera)
+    if self.camera > 0:
+      target = (self.camera, Source.camera)
     elif 0 < osm_limit < MAX_VALID_LIMIT:
       ahead = 0 < next_limit < osm_limit and next_distance < max(LOOKAHEAD_MIN, LOOKAHEAD_TIME * v_ego)
       target = (next_limit if ahead else osm_limit, Source.osm)

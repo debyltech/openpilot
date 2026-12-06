@@ -185,6 +185,8 @@ class Controls:
     hudControl.speedVisible = CC.enabled
     hudControl.lanesVisible = CC.enabled
     hudControl.leadVisible = self.sm['longitudinalPlan'].hasLead
+    hudControl.speedLimit = self.sm['longitudinalPlan'].speedLimitCamera  # NAP: speed-sign cruise (triple pull)
+    hudControl.speedLimitSignId = self.sm['longitudinalPlan'].speedLimitCameraId
     hudControl.leadDistanceBars = self.sm['selfdriveState'].personality.raw + 1
     hudControl.visualAlert = self.sm['selfdriveState'].alertHudVisual
 

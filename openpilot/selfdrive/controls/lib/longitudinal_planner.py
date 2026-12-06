@@ -272,5 +272,7 @@ class LongitudinalPlanner:
     longitudinalPlan.tFollow = self.t_follow
     longitudinalPlan.speedLimit = float(self.speed_limit.limit)
     longitudinalPlan.speedLimitSource = self.speed_limit.source
+    longitudinalPlan.speedLimitCamera = float(self.speed_limit.camera)
+    longitudinalPlan.speedLimitCameraId = self.speed_limit.camera_id
 
     pm.send('longitudinalPlan', plan_send)

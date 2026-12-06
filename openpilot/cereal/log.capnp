@@ -1264,6 +1264,8 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   tFollow @42 :Float32;
   speedLimit @43 :Float32;  # NAP: estimated road speed limit (m/s), 0 = none; display only
   speedLimitSource @44 :SpeedLimitSource;
+  speedLimitCamera @45 :Float32;    # NAP: the camera's held sign (m/s) with no adoption delay, 0 after a road change
+  speedLimitCameraId @46 :UInt32;   # NAP: speedSign.signId of that sign (+1 per accepted sign)
 
   enum SpeedLimitSource {
     unknown @0;
