@@ -30,8 +30,8 @@ from openpilot.selfdrive.speedsign import model as M
 
 MODEL_PATH = os.path.join(os.path.dirname(__file__), 'models', 'speedsign.npz')
 DET_THRESH = 0.3
-SIGN_MIN, VALUE_MIN = 0.9, 0.9     # a read counts as a vote above both
-MIN_VOTES, VOTE_SHARE = 3, 0.8
+SIGN_MIN, VALUE_MIN = 0.95, 0.9    # a read counts as a vote above both
+MIN_VOTES, VOTE_SHARE = 4, 0.8     # 3 let a shop sign (as 25) and a blank white sign (as 30) through on the replays
 MAX_GAP = 20                       # frames (1 s at 20 fps) a track survives without a detection
 SEARCH_STEP, TRACK_STEP = 4, 2     # every Nth camera frame: 5 Hz / 10 Hz
 REPEAT_GAP = 100                   # frames (5 s): the same value again this soon is the same sign, its track split

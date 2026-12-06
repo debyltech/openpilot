@@ -13,14 +13,14 @@ def approach(tracker, reads, x=900.0):
   return accepted
 
 
-def test_three_agreeing_reads_accept_once():
-  assert approach(SignTracker(), [(0.99, 35, 0.97)] * 5) == [0, 0, 35, 0, 0]
+def test_four_agreeing_reads_accept_once():
+  assert approach(SignTracker(), [(0.99, 35, 0.97)] * 6) == [0, 0, 0, 35, 0, 0]
 
 
 def test_split_track_does_not_repeat_the_sign():
   t = SignTracker()
-  assert approach(t, [(0.99, 35, 0.97)] * 3) == [0, 0, 35]
-  assert approach(t, [(0.99, 35, 0.97)] * 3, x=300.0) == [0, 0, 0]  # same value again within 5 s
+  assert approach(t, [(0.99, 35, 0.97)] * 4) == [0, 0, 0, 35]
+  assert approach(t, [(0.99, 35, 0.97)] * 4, x=300.0) == [0, 0, 0, 0]  # same value again within 5 s
 
 
 def test_disagreeing_reads_are_not_accepted():
@@ -29,7 +29,7 @@ def test_disagreeing_reads_are_not_accepted():
 
 
 def test_unsure_reads_do_not_vote():
-  assert approach(SignTracker(), [(0.5, 35, 0.99), (0.99, 35, 0.6)] * 3) == [0] * 6
+  assert approach(SignTracker(), [(0.5, 35, 0.99), (0.93, 35, 0.99), (0.99, 35, 0.6)] * 3) == [0] * 9
 
 
 def test_two_signs_are_two_tracks():
