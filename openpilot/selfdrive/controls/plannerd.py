@@ -19,18 +19,22 @@ def main():
   ldw = LaneDepartureWarning()
   longitudinal_planner = LongitudinalPlanner(CP)
   pm = messaging.PubMaster(['longitudinalPlan', 'driverAssistance'])
-  # mapdOut only feeds the speed-limit sign, and mapd runs only while the sign is on: it never invalidates the plan
+  # mapdOut and speedSign only feed the speed-limit sign and run only while their toggles are on: never invalidate the plan
+  sign_inputs = ['mapdOut', 'speedSign']
   sm = messaging.SubMaster(['carControl', 'carState', 'controlsState', 'vehicleParameters', 'radarState', 'modelV2', 'selfdriveState',
-                            'mapdOut'], poll='modelV2', ignore_alive=['mapdOut'], ignore_avg_freq=['mapdOut'], ignore_valid=['mapdOut'])
+                            *sign_inputs], poll='modelV2', ignore_alive=sign_inputs, ignore_avg_freq=sign_inputs, ignore_valid=sign_inputs)
 
   while True:
     sm.update()
     if sm.updated['modelV2']:
       longitudinal_planner.update(sm)
       md = sm['mapdOut'] if sm.alive['mapdOut'] and sm['mapdOut'].tileLoaded else None
+      ss = sm['speedSign']  # the held sign: a missed message must not drop it
       longitudinal_planner.speed_limit.update(md.speedLimit if md else 0.0, md.nextSpeedLimit if md else 0.0,
                                               md.nextSpeedLimitDistance if md else 0.0,
-                                              md.highwayClass if md else 0, sm['modelV2'].laneLineProbs, sm['carState'].vEgo)
+                                              md.highwayClass if md else 0, sm['modelV2'].laneLineProbs, sm['carState'].vEgo,
+                                              ss.speedLimit, ss.signId,
+                                              (md.wayRef or md.wayName) if md else '')
       longitudinal_planner.publish(sm, pm)
 
       ldw.update(sm.frame, sm['modelV2'], sm['carState'], sm['carControl'])

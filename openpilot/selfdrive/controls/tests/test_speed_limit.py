@@ -47,3 +47,24 @@ def test_short_blip_is_ignored():
   drive(est, 3, osm_mph=50, cls=HighwayClass.secondary)
   drive(est, 0.5, osm_mph=40, cls=HighwayClass.secondary)
   assert drive(est, 1, osm_mph=50, cls=HighwayClass.secondary) == (50, Source.osm)
+
+
+def test_camera_sign_beats_osm_and_holds():
+  est = SpeedLimitEstimator()
+  drive(est, 3, osm_mph=50, cls=HighwayClass.secondary)
+  cam = {'camera_limit': 35 * MPH, 'camera_id': 1, 'road': 'NH 103'}
+  for _ in range(round(3 / DT_MDL)):
+    est.update(50 * MPH, 0, 0, HighwayClass.secondary, MARKED, 40 * MPH, **cam)
+  assert (round(est.limit * CV.MS_TO_MPH), est.source) == (35, Source.camera)
+
+
+def test_camera_sign_ends_on_a_road_change_not_a_blip():
+  est = SpeedLimitEstimator()
+  def step(seconds, road):
+    for _ in range(round(seconds / DT_MDL)):
+      est.update(50 * MPH, 0, 0, HighwayClass.secondary, MARKED, 40 * MPH, 35 * MPH, 1, road)
+    return round(est.limit * CV.MS_TO_MPH), est.source
+  step(3, 'NH 103')
+  assert step(1, 'Main Street') == (35, Source.camera)  # map-matching flicker at a junction
+  assert step(3, 'NH 103') == (35, Source.camera)
+  assert step(6, 'Main Street') == (50, Source.osm)

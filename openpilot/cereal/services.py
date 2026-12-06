@@ -100,6 +100,8 @@ _services: dict[str, tuple] = {
   "mapdOut": (True, 20., 20, QueueSize.MEDIUM),
   "mapdExtendedOut": (False, 1., None, QueueSize.MEDIUM),
   "mapdIn": (False, 0., None, QueueSize.MEDIUM),
+  # NAP speedsignd (camera speed-limit signs), 5-10 Hz
+  "speedSign": (True, 5.),
 }
 SERVICE_LIST = {name: Service(*vals) for
                 idx, (name, vals) in enumerate(_services.items())}
