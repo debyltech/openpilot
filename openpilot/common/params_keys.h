@@ -178,6 +178,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"NAPScriptRunning", {CLEAR_ON_MANAGER_START, BOOL}},
     {"NAPSpeedLimitOverspeed", {PERSISTENT, BOOL, "1"}},
     {"NAPSpeedLimitSign", {PERSISTENT, BOOL, "0"}},
+    {"NAPSpeedSignCamera", {PERSISTENT, BOOL, "0"}},
     // mapd's own settings (github.com/pfeiferj/openpilot-mapd); mapd reads and writes it
     {"MapdSettings", {PERSISTENT, JSON}},
     {"TermsVersion", {PERSISTENT, STRING}},

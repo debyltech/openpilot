@@ -283,11 +283,13 @@ class NAPLayoutMici(NavScroller):
     always_show_max_speed = BigParamControl("always show max speed",
                                             "NAPAlwaysShowMaxSpeed")
 
-    # Road speed limit from the car's own nav map (MCU, CAN 0x2F8), top-right of the onroad view, engaged
-    # or not. Overspeed turns the sign red above the limit plus
+    # Road speed limit, top-right of the onroad view, engaged or not (plannerd's estimate: camera sign, else OSM
+    # via mapd or an assumed 30 on minor roads, greyed). Overspeed turns a camera-read sign red above the limit plus
     # max(10 %, 5 mph / 8 km/h). Both re-read every 5 s, no reboot.
     speed_limit_sign = BigParamControl("speed limit sign", "NAPSpeedLimitSign")
     speed_limit_overspeed = BigParamControl("overspeed warning", "NAPSpeedLimitOverspeed")
+    # speedsignd reads speed-limit signs from the road camera (beta, display only). Starts with the next drive.
+    speed_sign_camera = BigParamControl("camera speed signs", "NAPSpeedSignCamera")
 
     # ── Actions ──────────────────────────────────────
     backup_epas_btn = BigButton("backup epas", "extract")
@@ -327,6 +329,7 @@ class NAPLayoutMici(NavScroller):
       always_show_max_speed,
       speed_limit_sign,
       speed_limit_overspeed,
+      speed_sign_camera,
       backup_epas_btn,
       flash_epas_btn,
       restore_epas_btn,

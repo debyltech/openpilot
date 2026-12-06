@@ -10,7 +10,27 @@ $Cxx.namespace("cereal");
 # DO rename the structs
 # DON'T change the identifier (e.g. @0x81c2f05a394cf4af)
 
-struct CustomReserved0 @0x81c2f05a394cf4af {
+# NAP speedsignd: US speed-limit signs (R2-1) read from the road camera. Shadow mode, display only.
+struct SpeedSign @0x81c2f05a394cf4af {
+  speedLimit @0 :Float32;      # m/s of the last accepted sign this drive, 0 = none yet (plannerd ends it on a road change)
+  signId @1 :UInt32;           # +1 per accepted sign, also for a repeat of the same value
+  signFrameId @2 :UInt32;      # road-camera frame of the last accepted sign
+  frameId @3 :UInt32;
+  paused @4 :Bool;             # thermal status not ok or modeld dropping frames: not reading
+  modelExecutionTime @5 :Float32;
+  detections @6 :List(Detection);
+
+  struct Detection {
+    x0 @0 :Float32;            # full-frame pixels
+    y0 @1 :Float32;
+    x1 @2 :Float32;
+    y1 @3 :Float32;
+    score @4 :Float32;         # detector
+    signProb @5 :Float32;      # reader: P(R2-1)
+    value @6 :UInt8;           # reader: mph
+    valueProb @7 :Float32;
+    trackId @8 :UInt32;
+  }
 }
 
 struct CustomReserved1 @0xaedffd8f31e7b55d {

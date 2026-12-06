@@ -1,0 +1,42 @@
+import numpy as np
+from openpilot.selfdrive.speedsign import model as M
+from openpilot.selfdrive.speedsign.speedsignd import SignTracker
+
+
+def approach(tracker, reads, x=900.0):
+  """One sign drifting outward and growing, read once per frame (10 Hz)."""
+  accepted = []
+  for k, r in enumerate(reads):
+    w = 20 + 2 * k
+    _, v = tracker.update(2 * k, [(x + 6 * k, 300, x + 6 * k + w, 300 + 1.25 * w, 0.9)], [r])
+    accepted.append(v)
+  return accepted
+
+
+def test_three_agreeing_reads_accept_once():
+  assert approach(SignTracker(), [(0.99, 35, 0.97)] * 5) == [0, 0, 35, 0, 0]
+
+
+def test_disagreeing_reads_are_not_accepted():
+  reads = [(0.99, 35, 0.97), (0.99, 85, 0.95), (0.99, 35, 0.97), (0.99, 85, 0.95), (0.99, 35, 0.97)]
+  assert approach(SignTracker(), reads) == [0] * 5
+
+
+def test_unsure_reads_do_not_vote():
+  assert approach(SignTracker(), [(0.5, 35, 0.99), (0.99, 35, 0.6)] * 3) == [0] * 6
+
+
+def test_two_signs_are_two_tracks():
+  t = SignTracker()
+  ids, _ = t.update(0, [(100, 300, 120, 325, 0.9), (1200, 300, 1220, 325, 0.9)], [(0.99, 30, 0.99)] * 2)
+  assert ids[0] != ids[1]
+
+
+def test_decode_and_crop_shapes():
+  out = np.full((4, M.BAND_UP // 8 + M.BAND_DN // 8, M.W // 8), -9.0, np.float32)
+  out[:, 5, 100] = (3, 0, 0, np.log(30 / 16))
+  (x0, y0, x1, y1, s), = M.decode(out, 0.3, top=200)
+  assert abs((x0 + x1) / 2 - 804) < 1 and abs((y0 + y1) / 2 - 244) < 1 and abs(x1 - x0 - 30) < 0.1
+  y, uv = np.full((M.H, M.W), 128, np.uint8), np.full((M.H // 2, M.W), 128, np.uint8)
+  assert M.nv12_half(y, uv, M.band_top(456)).shape == ((M.BAND_UP + M.BAND_DN) // 2, M.W // 2, 3)
+  assert M.nv12_crop(y, uv, (x0, y0, x1, y1)).shape == (M.CROP_H, M.CROP_W, 3)
