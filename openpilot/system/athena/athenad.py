@@ -643,6 +643,10 @@ def uploadFilesToUrls(files_data: list[UploadFileDict]) -> UploadFilesToUrlRespo
       failed.append(file.fn)
       continue
 
+    if os.path.basename(file.fn).startswith("rlog"):  # NAP: rlogs hold the mic audio (RecordAudio); they never leave the device
+      failed.append(file.fn)
+      continue
+
     # Skip item if already in queue
     url = file.url.split('?')[0]
     if any(url == item['url'].split('?')[0] for item in listUploadQueue()):
