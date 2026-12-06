@@ -34,6 +34,7 @@ SIGN_MIN, VALUE_MIN = 0.9, 0.9     # a read counts as a vote above both
 MIN_VOTES, VOTE_SHARE = 3, 0.8
 MAX_GAP = 20                       # frames (1 s at 20 fps) a track survives without a detection
 SEARCH_STEP, TRACK_STEP = 4, 2     # every Nth camera frame: 5 Hz / 10 Hz
+REPEAT_GAP = 100                   # frames (5 s): the same value again this soon is the same sign, its track split
 DEFAULT_VP_Y = 456.                # Stage B's median horizon row before calibration is in
 THERMAL_OK = log.DeviceState.ThermalStatus.ok
 
@@ -51,6 +52,7 @@ class SignTracker:
   """Detections -> tracks (one physical sign) -> an accepted value once the votes agree. Pure python."""
   def __init__(self):
     self.tracks: list[Track] = []
+    self.last = (-REPEAT_GAP, 0)  # (frame, value) of the last accepted sign
 
   @staticmethod
   def _cost(t: Track, b, frame: int) -> float:
@@ -76,7 +78,10 @@ class SignTracker:
         best.votes[value] += 1
         v, n = best.votes.most_common(1)[0]
         if not best.accepted and n >= MIN_VOTES and n >= VOTE_SHARE * sum(best.votes.values()) and 15 <= v <= 85:
-          best.accepted, accepted = True, v
+          best.accepted = True
+          if v != self.last[1] or frame - self.last[0] >= REPEAT_GAP:
+            accepted = v
+          self.last = (frame, v)
       ids.append(best.id)
     return ids, accepted
 

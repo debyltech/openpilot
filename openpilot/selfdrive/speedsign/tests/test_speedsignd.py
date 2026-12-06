@@ -17,6 +17,12 @@ def test_three_agreeing_reads_accept_once():
   assert approach(SignTracker(), [(0.99, 35, 0.97)] * 5) == [0, 0, 35, 0, 0]
 
 
+def test_split_track_does_not_repeat_the_sign():
+  t = SignTracker()
+  assert approach(t, [(0.99, 35, 0.97)] * 3) == [0, 0, 35]
+  assert approach(t, [(0.99, 35, 0.97)] * 3, x=300.0) == [0, 0, 0]  # same value again within 5 s
+
+
 def test_disagreeing_reads_are_not_accepted():
   reads = [(0.99, 35, 0.97), (0.99, 85, 0.95), (0.99, 35, 0.97), (0.99, 85, 0.95), (0.99, 35, 0.97)]
   assert approach(SignTracker(), reads) == [0] * 5
