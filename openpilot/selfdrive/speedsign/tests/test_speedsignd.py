@@ -46,3 +46,23 @@ def test_decode_and_crop_shapes():
   y, uv = np.full((M.H, M.W), 128, np.uint8), np.full((M.H // 2, M.W), 128, np.uint8)
   assert M.nv12_half(y, uv, M.band_top(456)).shape == ((M.BAND_UP + M.BAND_DN) // 2, M.W // 2, 3)
   assert M.nv12_crop(y, uv, (x0, y0, x1, y1)).shape == (M.CROP_H, M.CROP_W, 3)
+
+
+def test_main_opens_the_road_camera(monkeypatch):
+  # the camera stream is looked up only on the car; a renamed enum crashed speedsignd there (v0.11: NARROW_ROAD)
+  from openpilot.selfdrive.speedsign import speedsignd
+  from openpilot.cereal.visionipc import VisionStreamType
+  seen = []
+
+  def client(name, stream, conflate):
+    seen.append((name, stream))
+    raise StopIteration
+
+  monkeypatch.setattr(speedsignd.os, "nice", lambda _: None)
+  monkeypatch.setattr(speedsignd.M, "Nets", lambda _: None)
+  monkeypatch.setattr(speedsignd, "VisionIpcClient", client)
+  try:
+    speedsignd.main()
+  except StopIteration:
+    pass
+  assert seen == [("camerad", VisionStreamType.VISION_STREAM_NARROW_ROAD)]

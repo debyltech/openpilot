@@ -94,7 +94,7 @@ def horizon_row(rpy, K) -> float:
 def main():
   os.nice(10)
   nets = M.Nets(MODEL_PATH)
-  vipc = VisionIpcClient("camerad", VisionStreamType.VISION_STREAM_ROAD, True)
+  vipc = VisionIpcClient("camerad", VisionStreamType.VISION_STREAM_NARROW_ROAD, True)
   while not vipc.connect(False):
     time.sleep(0.1)
   stride, y_h, uv_h, _ = get_nv12_info(vipc.width, vipc.height)
