@@ -148,7 +148,11 @@ class Nets:
     def pool(x):
       return x.mean(axis=(2, 3), keepdim=True)
     self.det = TinyJit(lambda x: det_forward(x.cast(dt), conv, up, cat).float().realize())
-    self.read = TinyJit(lambda x: tuple(o.float().realize() for o in read_forward(x.cast(dt), conv, pool)))
+    def read(x):  # the three heads realized together: one at a time re-runs the shared trunk for each
+      outs = [o.float() for o in read_forward(x.cast(dt), conv, pool)]
+      Tensor.realize(*outs)
+      return tuple(outs)
+    self.read = TinyJit(read)
     self.Tensor = Tensor
 
   def detect(self, half_band: np.ndarray) -> np.ndarray:

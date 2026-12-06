@@ -15,7 +15,8 @@ from collections import Counter
 from openpilot.common.hardware import AGNOS
 
 if AGNOS:
-  os.environ.update(DEV='QCOM', QCOM_PRIORITY='15', FLOAT16='1', NOLOCALS='1', JIT_BATCH_SIZE='0')
+  # modeld's flags: without IMAGE, tinygrad emulates fp16 as fp32 on QCOM (6x slower here)
+  os.environ.update(DEV='QCOM', QCOM_PRIORITY='15', IMAGE='1', FLOAT16='1', OPENPILOT_HACKS='1', NOLOCALS='1', JIT_BATCH_SIZE='0')
 
 import numpy as np
 
