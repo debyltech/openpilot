@@ -78,3 +78,16 @@ def test_detection_fits_the_message():
   d = messaging.new_message('speedSign').speedSign.init('detections', 1)[0]
   d.x0, d.y0, d.x1, d.y1, d.score = b
   d.signProb, d.value, d.valueProb, d.trackId = p_sign, v, p_value, 1
+
+
+def test_rate_holds_when_work_takes_two_frames():
+  # drive 99: counting received frames gave 2.7 Hz, since recv skips the frames that pass while a frame is worked on
+  from openpilot.selfdrive.speedsign.speedsignd import due
+  fid, last, done = 0, -99, 0
+  while fid < 200:  # 10 s at 20 fps
+    if due(fid, last, False):
+      last, done, fid = fid, done + 1, fid + 2  # ~100 ms of work: the next frame recv returns is 2 later
+    else:
+      fid += 1
+  assert done == 50  # 5 Hz
+  assert due(3, 5000, False)  # camerad restarted

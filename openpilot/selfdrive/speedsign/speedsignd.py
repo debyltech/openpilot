@@ -91,6 +91,12 @@ def horizon_row(rpy, K) -> float:
   return float(vp_from_ke(K @ get_view_frame_from_calib_frame(*rpy, 1.2))[1])
 
 
+def due(frame_id: int, last: int, tracking: bool) -> bool:
+  # counted in camera frames, not received ones: recv conflates, so the frames that pass while we work still count
+  # (a camerad restart starts the ids over, so a smaller id is due too)
+  return not 0 <= frame_id - last < (TRACK_STEP if tracking else SEARCH_STEP)
+
+
 def main():
   os.nice(10)
   nets = M.Nets(MODEL_PATH)
@@ -105,14 +111,14 @@ def main():
   sm = messaging.SubMaster(['extrinsicsCalibration', 'deviceState', 'modelV2'])
   pm = messaging.PubMaster(['speedSign'])
   tracker = SignTracker()
-  vp_y, limit, sign_id, sign_frame, n = DEFAULT_VP_Y, 0., 0, 0, 0
+  vp_y, limit, sign_id, sign_frame, last = DEFAULT_VP_Y, 0., 0, 0, -SEARCH_STEP
   while True:
     buf = vipc.recv()
     if buf is None:
       continue
-    n += 1
-    if n % (TRACK_STEP if tracker.tracks else SEARCH_STEP):
+    if not due(vipc.frame_id, last, bool(tracker.tracks)):
       continue
+    last = vipc.frame_id
     sm.update(0)
     if sm.updated['extrinsicsCalibration'] and len(sm['extrinsicsCalibration'].rpyCalib) == 3:
       vp_y = horizon_row(sm['extrinsicsCalibration'].rpyCalib, K)
