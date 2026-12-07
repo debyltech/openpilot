@@ -34,7 +34,8 @@ def main():
                                               md.nextSpeedLimitDistance if md else 0.0,
                                               md.highwayClass if md else 0, sm['modelV2'].laneLineProbs, sm['carState'].vEgo,
                                               ss.speedLimit, ss.signId,
-                                              (md.wayRef or md.wayName) if md else '')
+                                              (md.wayRef or md.wayName) if md else '',
+                                              sm['carState'].vEgo * sm['controlsState'].curvature)
       longitudinal_planner.publish(sm, pm)
 
       ldw.update(sm.frame, sm['modelV2'], sm['carState'], sm['carControl'])

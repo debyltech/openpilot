@@ -95,7 +95,9 @@ procs = [
   PythonProcess("modeld", "openpilot.selfdrive.modeld.modeld", only_onroad),
   PythonProcess("navd", "openpilot.selfdrive.navigation.navd", navigation),
   PythonProcess("mapsd", "openpilot.selfdrive.navigation.mapsd", navigation),
-  NativeProcess("mapd", "openpilot/third_party/mapd", ["./mapd"], speed_limit_sign, enabled=COMMA_HARDWARE),
+  # mapd's msgq guesses the queue names from /dev/shm/msgq_logMessage, which isn't there yet at boot: say it
+  NativeProcess("mapd", "openpilot/third_party/mapd", ["env", "USE_MSGQ_PREFIX=true", "./mapd"], speed_limit_sign,
+                enabled=COMMA_HARDWARE),
   PythonProcess("speedsignd", "openpilot.selfdrive.speedsign.speedsignd", speed_sign_camera, enabled=COMMA_HARDWARE),
   PythonProcess("dmonitoringmodeld", "openpilot.selfdrive.modeld.dmonitoringmodeld", driverview, enabled=(WEBCAM or not PC)),
 
