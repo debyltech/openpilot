@@ -35,7 +35,6 @@ class FontSizes:
 class Colors:
   WHITE = rl.WHITE
   WHITE_TRANSLUCENT = rl.Color(255, 255, 255, 200)
-  SIGN_CRUISE = rl.Color(51, 218, 98, 255)  # NAP: triple-pull speed-sign cruise, the stock engaged green
 
 
 FONT_SIZES = FontSizes()
@@ -301,8 +300,8 @@ class HudRenderer(Widget):
     rl.draw_circle_gradient(rl.Vector2(x + circle_radius, y + circle_radius), circle_radius,
                             rl.Color(0, 0, 0, int(255 / 2 * alpha)), rl.BLANK)
 
-    color = Colors.SIGN_CRUISE if self.sign_cruise else rl.WHITE
-    set_speed_color = max_color = rl.Color(color.r, color.g, color.b, int(255 * 0.9 * alpha))
+    r, g, b = (51, 218, 98) if self.sign_cruise else (255, 255, 255)  # NAP: speed-sign cruise in the stock engaged green
+    set_speed_color = max_color = rl.Color(r, g, b, int(255 * 0.9 * alpha))
 
     set_speed = self.set_speed
     if self.is_cruise_set and not ui_state.is_metric:
