@@ -113,7 +113,7 @@ def decode(out: np.ndarray, thresh: float, top: int = 0) -> list[tuple[float, fl
     cx = (j + sigmoid(out[1, i, j])) * DET_STRIDE
     cy = (i + sigmoid(out[2, i, j])) * DET_STRIDE + top
     w = np.exp(out[3, i, j]) * DET_STRIDE * 2
-    boxes.append((cx - w / 2, cy - 0.625 * w, cx + w / 2, cy + 0.625 * w, float(heat[i, j])))
+    boxes.append((float(cx - w / 2), float(cy - 0.625 * w), float(cx + w / 2), float(cy + 0.625 * w), float(heat[i, j])))  # plain floats: capnp rejects numpy
   return boxes
 
 
@@ -123,7 +123,7 @@ def read_values(sign, tens, units) -> list[tuple[float, int, float]]:
     e = np.exp(z - z.max(1, keepdims=True))
     return e / e.sum(1, keepdims=True)
   pt, pu = softmax(tens), softmax(units)
-  return [(float(s), TENS[t.argmax()] * 10 + UNITS[u.argmax()], float(t.max() * u.max()))
+  return [(float(s), int(TENS[t.argmax()] * 10 + UNITS[u.argmax()]), float(t.max() * u.max()))
           for s, t, u in zip(sigmoid(sign[:, 0]), pt, pu, strict=True)]
 
 

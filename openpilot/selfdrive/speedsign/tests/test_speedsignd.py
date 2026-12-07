@@ -66,3 +66,15 @@ def test_main_opens_the_road_camera(monkeypatch):
   except StopIteration:
     pass
   assert seen == [("camerad", VisionStreamType.VISION_STREAM_NARROW_ROAD)]
+
+
+def test_detection_fits_the_message():
+  # drives 95 and 96: the first real detection crashed speedsignd (numpy float64 into capnp)
+  from openpilot.cereal import messaging
+  out = np.full((4, M.BAND_UP // 8 + M.BAND_DN // 8, M.W // 8), -9.0, np.float32)
+  out[:, 5, 100] = (3, 0, 0, np.log(30 / 16))
+  b, = M.decode(out, 0.3, top=200)
+  (p_sign, v, p_value), = M.read_values(np.array([[4.0]]), np.eye(len(M.TENS))[:1] * 9, np.eye(len(M.UNITS))[:1] * 9)
+  d = messaging.new_message('speedSign').speedSign.init('detections', 1)[0]
+  d.x0, d.y0, d.x1, d.y1, d.score = b
+  d.signProb, d.value, d.valueProb, d.trackId = p_sign, v, p_value, 1
