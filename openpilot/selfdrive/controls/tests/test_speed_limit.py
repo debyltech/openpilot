@@ -1,3 +1,5 @@
+import numpy as np
+
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.controls.lib.speed_limit import SpeedLimitEstimator, Source, HighwayClass
@@ -68,3 +70,32 @@ def test_camera_sign_ends_on_a_road_change_not_a_blip():
   assert step(1, 'Main Street') == (35, Source.camera)  # map-matching flicker at a junction
   assert step(3, 'NH 103') == (35, Source.camera)
   assert step(6, 'Main Street') == (50, Source.osm)
+
+
+def test_camera_sign_ends_on_a_turn_when_mapd_has_no_road():
+  # drive 98: no GPS fix, so mapd had no road and a 50 sign held across every road after it
+  est = SpeedLimitEstimator()
+  def step(seconds, v_mph, yaw_dps):
+    for _ in range(round(seconds / DT_MDL)):
+      est.update(0, 0, 0, HighwayClass.unknown, MARKED, v_mph * MPH, 50 * MPH, 1, '', np.radians(yaw_dps))
+    return round(est.limit * CV.MS_TO_MPH), est.source
+  assert step(5, 45, 0) == (50, Source.camera)
+  assert step(20, 50, 8) == (50, Source.camera)  # a long highway bend above TURN_SPEED: 160 deg, not a junction
+  assert step(20, 20, 2) == (50, Source.camera)  # a slow winding road: 12 deg per 6 s
+  assert step(5, 12, 22) == (0, Source.unknown)  # a 90 deg turn at a junction
+
+
+def test_turning_into_view_of_a_sign_keeps_it():
+  est = SpeedLimitEstimator()
+  for _ in range(round(4 / DT_MDL)):  # turning at the junction before the sign is read
+    est.update(0, 0, 0, HighwayClass.unknown, MARKED, 12 * MPH, 0, 0, '', np.radians(22))
+  for _ in range(round(3 / DT_MDL)):
+    est.update(0, 0, 0, HighwayClass.unknown, MARKED, 25 * MPH, 35 * MPH, 1, '', 0.0)
+  assert (round(est.limit * CV.MS_TO_MPH), est.source) == (35, Source.camera)
+
+
+def test_turns_are_ignored_while_mapd_knows_the_road():
+  est = SpeedLimitEstimator()
+  for _ in range(round(8 / DT_MDL)):  # a curvy road with the same name (map matching decides)
+    est.update(50 * MPH, 0, 0, HighwayClass.secondary, MARKED, 15 * MPH, 35 * MPH, 1, 'NH 103', np.radians(22))
+  assert (round(est.limit * CV.MS_TO_MPH), est.source) == (35, Source.camera)

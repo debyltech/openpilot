@@ -2,10 +2,14 @@
 
 Sources, best first: the camera sign reader (speedsignd), OSM via mapd, then an assumed 30 mph on minor roads. The
 Tesla MCU map limit was dropped: it fills unposted roads with the 55 statutory default (drives 88-8a, 2026-12-04).
-A camera sign holds until the next sign or a road change (mapd's way ref/name differs for ROAD_CHANGE_TIME).
-shortcut: no road-change check without mapd (no tile: the sign holds until the next one), add a heading check if needed.
+A camera sign holds until the next sign or a road change: mapd's way ref/name differs for ROAD_CHANGE_TIME, or, when
+mapd has no road (no GPS fix, no tile), a turn: the heading swings over TURN_ANGLE within TURN_WINDOW below TURN_SPEED.
 OSM's next limit ahead is shown early when it's lower, so the sign drops at the posted sign rather than after it.
 """
+from collections import deque
+
+import numpy as np
+
 from openpilot.cereal import custom, log
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
@@ -21,6 +25,7 @@ LINES_TAU = 3.0  # s, low-pass of the mean ego lane-line probability (unmarked r
 LINES_ON, LINES_OFF = 0.8, 0.5  # both lines needed: roads with only a centre line sit near 0.5
 STABLE_DOWN, STABLE_UP = 1.0, 2.0  # s a new value must hold before it shows: drops map blips
 ROAD_CHANGE_TIME = 3.0  # s on another road before a camera sign stops applying: map-matching flickers at junctions
+TURN_ANGLE, TURN_WINDOW, TURN_SPEED = np.radians(60), 6.0, 25 * CV.MPH_TO_MS  # a junction turn, not a highway bend
 
 
 class SpeedLimitEstimator:
@@ -35,13 +40,19 @@ class SpeedLimitEstimator:
     self.camera_id = 0
     self._camera_road = ''
     self._off_road_time = 0.0
+    self._turn = deque(maxlen=round(TURN_WINDOW / DT_MDL))  # heading change per step since the sign, rad
 
   def update(self, osm_limit: float, next_limit: float, next_distance: float, highway_class,
-             lane_line_probs, v_ego: float, camera_limit: float = 0.0, camera_id: int = 0, road: str = '') -> None:
+             lane_line_probs, v_ego: float, camera_limit: float = 0.0, camera_id: int = 0, road: str = '',
+             yaw_rate: float = 0.0) -> None:
     """OSM values from mapdOut (m/s, m), 0 when mapd is off or has no tile. Camera: speedSign's held sign and its id
-    (a new id is a new sign). road: mapd's way ref or name, '' when unknown."""
+    (a new id is a new sign). road: mapd's way ref or name, '' when unknown. yaw_rate: rad/s, from the steering angle."""
     if camera_id != self.camera_id:
       self.camera_id, self.camera, self._camera_road, self._off_road_time = camera_id, camera_limit, road, 0.0
+      self._turn.clear()
+    self._turn.append(yaw_rate * DT_MDL if v_ego < TURN_SPEED else 0.0)
+    if self.camera and not road and abs(sum(self._turn)) > TURN_ANGLE:
+      self.camera = 0.0  # turned onto another road
     if self.camera and road:
       if not self._camera_road:
         self._camera_road = road  # read before map matching knew the road
