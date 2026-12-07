@@ -35,6 +35,7 @@ class FontSizes:
 class Colors:
   WHITE = rl.WHITE
   WHITE_TRANSLUCENT = rl.Color(255, 255, 255, 200)
+  SIGN_CRUISE = rl.Color(51, 218, 98, 255)  # NAP: triple-pull speed-sign cruise, the stock engaged green
 
 
 FONT_SIZES = FontSizes()
@@ -105,6 +106,7 @@ class HudRenderer(Widget):
     self.is_cruise_set: bool = False
     self.is_cruise_available: bool = True
     self.set_speed: float = SET_SPEED_NA
+    self.sign_cruise = False
     self.follow_distance: int = 0
     self._follow_distance_changed_time: float = -SET_SPEED_PERSISTENCE
     self._set_speed_changed_time: float = 0
@@ -151,7 +153,7 @@ class HudRenderer(Widget):
 
   def set_speed_shown(self) -> bool:
     # whether the MAX box is (or, with "always show max speed", would be) up
-    return self.is_cruise_set and self._engaged and (ui_state.always_show_max_speed or self.drawing_top_icons())
+    return self.is_cruise_set and self._engaged and (ui_state.always_show_max_speed or self.sign_cruise or self.drawing_top_icons())
 
   def drawing_top_icons(self) -> bool:
     # whether we're drawing any top icons currently
@@ -178,6 +180,9 @@ class HudRenderer(Widget):
       self._set_speed_changed_time = rl.get_time()
     if engaged != self._engaged:
       self._chestnut_fade_time = rl.get_time() if engaged else 0
+    if car_state.signCruise != self.sign_cruise:
+      self._set_speed_changed_time = rl.get_time()
+    self.sign_cruise = car_state.signCruise
     self._engaged = engaged
     self.set_speed = set_speed
     self.is_cruise_set = 0 < self.set_speed < SET_SPEED_NA
@@ -282,7 +287,8 @@ class HudRenderer(Widget):
     # no change, leaving this HUD element as the driver's only persistent view
     # of the current target.
     recently_changed = 0 < rl.get_time() - self._set_speed_changed_time < SET_SPEED_PERSISTENCE
-    alpha = self._set_speed_alpha_filter.update((recently_changed or ui_state.always_show_max_speed) and
+    # NAP: speed-sign cruise keeps the box up, green, labelled SIGN, so the mode is always visible
+    alpha = self._set_speed_alpha_filter.update((recently_changed or ui_state.always_show_max_speed or self.sign_cruise) and
                                                 self._can_draw_top_icons and self._engaged)
     if alpha < 1e-2:
       return
@@ -295,8 +301,8 @@ class HudRenderer(Widget):
     rl.draw_circle_gradient(rl.Vector2(x + circle_radius, y + circle_radius), circle_radius,
                             rl.Color(0, 0, 0, int(255 / 2 * alpha)), rl.BLANK)
 
-    set_speed_color = rl.Color(255, 255, 255, int(255 * 0.9 * alpha))
-    max_color = rl.Color(255, 255, 255, int(255 * 0.9 * alpha))
+    color = Colors.SIGN_CRUISE if self.sign_cruise else rl.WHITE
+    set_speed_color = max_color = rl.Color(color.r, color.g, color.b, int(255 * 0.9 * alpha))
 
     set_speed = self.set_speed
     if self.is_cruise_set and not ui_state.is_metric:
@@ -312,7 +318,7 @@ class HudRenderer(Widget):
       set_speed_color,
     )
 
-    max_text = tr("MAX")
+    max_text = "SIGN" if self.sign_cruise else tr("MAX")
     rl.draw_text_ex(
       self._font_semi_bold,
       max_text,
