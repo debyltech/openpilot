@@ -20,6 +20,7 @@ from openpilot.selfdrive.controls.lib.latcontrol_angle import LatControlAngle, S
 from openpilot.selfdrive.controls.lib.latcontrol_curvature import LatControlCurvature
 from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
 from openpilot.selfdrive.controls.lib.longcontrol import LongControl
+from openpilot.selfdrive.controls.lib.speed_limit import Source as SpeedLimitSource, sign_target
 from openpilot.selfdrive.modeld.modeld import LAT_SMOOTH_SECONDS
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.modeld.constants import ModelConstants
@@ -53,6 +54,7 @@ class Controls:
     self.CI = interfaces[self.CP.carFingerprint](self.CP)
     self.is_preap = self.CP.carFingerprint == "TESLA_MODEL_S_PREAP"
     self.hold_blinker = self.params.get_bool("NAPLaneChangeBlinker")
+    self.sign_mode = self.params.get_bool("NAPSpeedSignCamera")  # camera speed signs: a double pull follows them
 
     self.sm = messaging.SubMaster(['lateralDelay', 'vehicleParameters', 'lateralTorqueParameters', 'modelV2', 'selfdriveState',
                                    'extrinsicsCalibration', 'deviceMotion', 'longitudinalPlan', 'lateralManeuverPlan', 'carState', 'carOutput',
@@ -185,8 +187,12 @@ class Controls:
     hudControl.speedVisible = CC.enabled
     hudControl.lanesVisible = CC.enabled
     hudControl.leadVisible = self.sm['longitudinalPlan'].hasLead
-    hudControl.speedLimit = self.sm['longitudinalPlan'].speedLimitCamera  # NAP: speed-sign cruise (triple pull)
-    hudControl.speedLimitSignId = self.sm['longitudinalPlan'].speedLimitCameraId
+    # NAP sign mode: the held camera sign and the OSM limit, each plus the personality offset
+    lp, personality = self.sm['longitudinalPlan'], self.sm['selfdriveState'].personality
+    hudControl.speedLimit = sign_target(lp.speedLimitCamera, personality)
+    hudControl.speedLimitSignId = lp.speedLimitCameraId
+    hudControl.speedLimitMap = sign_target(lp.speedLimit, personality) if lp.speedLimitSource == SpeedLimitSource.osm else 0.
+    hudControl.signMode = self.sign_mode
     hudControl.leadDistanceBars = self.sm['selfdriveState'].personality.raw + 1
     hudControl.visualAlert = self.sm['selfdriveState'].alertHudVisual
 

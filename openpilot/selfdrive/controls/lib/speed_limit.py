@@ -27,6 +27,20 @@ STABLE_DOWN, STABLE_UP = 1.0, 2.0  # s a new value must hold before it shows: dr
 ROAD_CHANGE_TIME = 3.0  # s on another road before a camera sign stops applying: map-matching flickers at junctions
 TURN_ANGLE, TURN_WINDOW, TURN_SPEED = np.radians(60), 6.0, 25 * CV.MPH_TO_MS  # a junction turn, not a highway bend
 
+# Sign mode: mph over a sign by driving personality, (aggressive, standard); relaxed and 25 and under are exact.
+# About +10% / +5%, at most +5 mph, squeezed near town speeds (Bastian, 2026-12-08).
+SIGN_OFFSET_MPH = {30: (2, 1), 35: (3, 2), 40: (4, 2), 45: (4, 2), 50: (5, 2)}
+SIGN_OFFSET_HIGH_MPH = (5, 3)  # 55 and up
+
+
+def sign_target(limit: float, personality) -> float:
+  """A speed limit (m/s, 0 = none) plus the personality's offset (m/s)."""
+  mph = round(limit * CV.MS_TO_MPH)
+  if mph <= 25 or personality == log.LongitudinalPersonality.relaxed:
+    return limit
+  offsets = SIGN_OFFSET_MPH.get(mph, SIGN_OFFSET_HIGH_MPH if mph >= 55 else (0, 0))
+  return (mph + offsets[0 if personality == log.LongitudinalPersonality.aggressive else 1]) * CV.MPH_TO_MS
+
 
 class SpeedLimitEstimator:
   def __init__(self):

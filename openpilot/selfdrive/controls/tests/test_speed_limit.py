@@ -99,3 +99,16 @@ def test_turns_are_ignored_while_mapd_knows_the_road():
   for _ in range(round(8 / DT_MDL)):  # a curvy road with the same name (map matching decides)
     est.update(50 * MPH, 0, 0, HighwayClass.secondary, MARKED, 15 * MPH, 35 * MPH, 1, 'NH 103', np.radians(22))
   assert (round(est.limit * CV.MS_TO_MPH), est.source) == (35, Source.camera)
+
+
+def test_sign_target_offsets_by_personality():
+  from openpilot.cereal import log
+  from openpilot.selfdrive.controls.lib.speed_limit import sign_target
+  P = log.LongitudinalPersonality
+  table = {  # sign: (relaxed, standard, aggressive), Bastian 2026-12-08
+    0: (0, 0, 0), 20: (20, 20, 20), 25: (25, 25, 25), 30: (30, 31, 32), 35: (35, 37, 38), 40: (40, 42, 44),
+    45: (45, 47, 49), 50: (50, 52, 55), 55: (55, 58, 60), 60: (60, 63, 65), 65: (65, 68, 70), 70: (70, 73, 75),
+  }
+  for sign, want in table.items():
+    got = tuple(round(sign_target(sign * CV.MPH_TO_MS, p) * CV.MS_TO_MPH, 3) for p in (P.relaxed, P.standard, P.aggressive))
+    assert got == want, (sign, got)
