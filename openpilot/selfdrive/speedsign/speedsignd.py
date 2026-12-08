@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""speedsignd: reads US speed-limit signs (MUTCD R2-1) from the road camera. NAP, shadow mode.
+"""speedsignd: reads US speed-limit signs (MUTCD R2-1) from the road camera. NAP.
 
 Publishes speedSign: the last accepted sign (held for the drive; plannerd decides when a road change ends it) and every
-detection with its read. It feeds the speed-limit sign only, never control. Runs onroad while NAPSpeedSignCamera is on.
+detection with its read. It feeds the speed-limit sign and sign mode's set speed.
+Runs onroad while NAPSpeedSignCamera is on.
 GPU work runs at KGSL priority 15, below modeld and DM (12), and pauses while the device isn't thermally ok or
 modeld drops frames.
 A sign is accepted after MIN_VOTES confident reads of one value on one tracked sign, with at least VOTE_SHARE of the

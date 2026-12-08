@@ -288,7 +288,8 @@ class NAPLayoutMici(NavScroller):
     # max(10 %, 5 mph / 8 km/h). Both re-read every 5 s, no reboot.
     speed_limit_sign = BigParamControl("speed limit sign", "NAPSpeedLimitSign")
     speed_limit_overspeed = BigParamControl("overspeed warning", "NAPSpeedLimitOverspeed")
-    # speedsignd reads speed-limit signs from the road camera (beta, display only). Starts with the next drive.
+    # speedsignd reads speed-limit signs from the road camera, and a double pull's set speed follows them (sign mode).
+    # Off: plain cruise. Starts with the next drive.
     speed_sign_camera = BigParamControl("camera speed signs", "NAPSpeedSignCamera")
 
     # ── Actions ──────────────────────────────────────
