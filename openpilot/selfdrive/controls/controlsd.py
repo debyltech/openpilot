@@ -55,7 +55,6 @@ class Controls:
     self.is_preap = self.CP.carFingerprint == "TESLA_MODEL_S_PREAP"
     self.hold_blinker = self.params.get_bool("NAPLaneChangeBlinker")
     self.sign_mode = self.params.get_bool("NAPSpeedSignCamera")  # camera speed signs: a double pull follows them
-    self.dash_speed_limit = self.params.get_bool("NAPDashSpeedLimit")  # test: the speed limit to the Tesla's cluster
 
     self.sm = messaging.SubMaster(['lateralDelay', 'vehicleParameters', 'lateralTorqueParameters', 'modelV2', 'selfdriveState',
                                    'extrinsicsCalibration', 'deviceMotion', 'longitudinalPlan', 'lateralManeuverPlan', 'carState', 'carOutput',
@@ -194,8 +193,6 @@ class Controls:
     hudControl.speedLimitSignId = lp.speedLimitCameraId
     hudControl.speedLimitMap = sign_target(lp.speedLimit, personality) if lp.speedLimitSource == SpeedLimitSource.osm else 0.
     hudControl.signMode = self.sign_mode
-    hudControl.speedLimitShown = lp.speedLimit
-    hudControl.dashSpeedLimit = self.dash_speed_limit
     hudControl.leadDistanceBars = self.sm['selfdriveState'].personality.raw + 1
     hudControl.visualAlert = self.sm['selfdriveState'].alertHudVisual
 
