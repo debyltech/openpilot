@@ -291,9 +291,6 @@ class NAPLayoutMici(NavScroller):
     # speedsignd reads speed-limit signs from the road camera, and a double pull's set speed follows them (sign mode).
     # Off: plain cruise. Starts with the next drive.
     speed_sign_camera = BigParamControl("camera speed signs", "NAPSpeedSignCamera")
-    # Test: the speed limit to the Tesla's instrument cluster as an Autopilot ECU would send it (DAS_status). The car's
-    # config says no Autopilot hardware, so the cluster may ignore it. Starts with the next drive.
-    dash_speed_limit = BigParamControl("speed limit on dash", "NAPDashSpeedLimit")
 
     # ── Actions ──────────────────────────────────────
     backup_epas_btn = BigButton("backup epas", "extract")
@@ -334,7 +331,6 @@ class NAPLayoutMici(NavScroller):
       speed_limit_sign,
       speed_limit_overspeed,
       speed_sign_camera,
-      dash_speed_limit,
       backup_epas_btn,
       flash_epas_btn,
       restore_epas_btn,
