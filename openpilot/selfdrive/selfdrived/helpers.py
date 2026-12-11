@@ -15,7 +15,7 @@ MIN_LATERAL_ENGAGE_BUFFER = int(1 / DT_CTRL)
 
 
 class DynamicExperimental:
-  """The experimental mode toggle means "experimental at city speeds": the model drives gas and brakes below 35 mph
+  """The "dynamic experimental" toggle (ExperimentalMode, on by default) means "experimental at city speeds": the model drives gas and brakes below 35 mph
   (lights, stop signs, turns) and plain cruise with lead following above 38 mph, where the model's random slowdowns
   only cost attention (Bastian, 2026-12-11). The 3 mph gap keeps it from flapping at a steady 35-38."""
   ON_BELOW = 35 * CV.MPH_TO_MS
