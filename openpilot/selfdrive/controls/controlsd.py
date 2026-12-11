@@ -53,8 +53,7 @@ class Controls:
 
     self.CI = interfaces[self.CP.carFingerprint](self.CP)
     self.is_preap = self.CP.carFingerprint == "TESLA_MODEL_S_PREAP"
-    self.hold_blinker = self.params.get_bool("NAPLaneChangeBlinker")
-    self.sign_mode = (self.params.get("NAPSpeedLimits", return_default=True) or 0) == 2  # camera speed signs: a double pull follows them
+    self.read_nap_params()
 
     self.sm = messaging.SubMaster(['lateralDelay', 'vehicleParameters', 'lateralTorqueParameters', 'modelV2', 'selfdriveState',
                                    'extrinsicsCalibration', 'deviceMotion', 'longitudinalPlan', 'lateralManeuverPlan', 'carState', 'carOutput',
@@ -80,8 +79,15 @@ class Controls:
     elif self.CP.lateralTuning.which() == 'torque':
       self.LaC = LatControlTorque(self.CP, self.CI, DT_CTRL)
 
+  def read_nap_params(self):
+    """NAP settings from the driving menu, re-read every second so a change applies on the road."""
+    self.hold_blinker = self.params.get_bool("NAPLaneChangeBlinker")
+    self.sign_mode = (self.params.get("NAPSpeedLimits", return_default=True) or 0) == 2  # camera speed signs: a double pull follows them
+
   def update(self):
     self.sm.update(15)
+    if self.sm.frame % 100 == 0:
+      self.read_nap_params()
     if self.sm.updated["extrinsicsCalibration"]:
       self.pose_calibrator.feed_extrinsics_calibration(self.sm['extrinsicsCalibration'])
     if self.sm.updated["deviceMotion"]:

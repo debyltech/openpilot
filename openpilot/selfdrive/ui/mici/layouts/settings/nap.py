@@ -1,9 +1,5 @@
-"""NAP settings panel for the comma 4 / mici UI tree.
-
-Mirrors selfdrive/ui/layouts/settings/nap.py for the BigButton/NavScroller
-vocabulary used on the comma 4. Phase 1 stub: three controls (pedal
-interceptor toggle, radar enabled toggle, flash EPAS button).
-Subsequent phases add the rest.
+"""The "car setup" menu (was NAP): pre-AP Model S hardware, mostly offroad: pedal, steering, radar, EPAS.
+The NAP driving settings (speed limits, follow gap, braking strength, ...) are in the "driving" menu (toggles.py).
 """
 from openpilot.common.params import Params
 from openpilot.system.ui.lib.application import gui_app
@@ -195,28 +191,6 @@ class NAPLayoutMici(NavScroller):
     # always truthy — and silently leaves destructive actions clickable
     # while onroad.
 
-    # ── Longitudinal control ─────────────────────────
-    # Follow gap (s) per NAPFollowDistance 2..4, from long_mpc.NAP_T_FOLLOW; a stored 1 or 5-7 resets to 4. The planner applies a
-    # change once the selection has held for 4 s (4-5 s after the last tap), so cycling through
-    # values while driving doesn't jerk the car; the stalk dial no longer overwrites it.
-    follow_distance = BigMultiValueParamToggle(
-      "follow distance",
-      NAPParamKeys.FOLLOW_DISTANCE,
-      values=[2, 3, 4],
-      labels=[f"{n} - {s} s" for n, s in ((2, "1.05"), (3, "1.25"), (4, "1.45"))],  # the mici font has no middle dot
-      default_value=4,
-    )
-
-    # How hard the pedal lifts into regen for a decel request, and how firmly it pulls back past
-    # the set speed. Stronger also prompts BRAKE earlier. Read live by the car controller.
-    regen_profile = BigMultiValueParamToggle(
-      "regen braking",
-      NAPParamKeys.REGEN_PROFILE,
-      values=[0, 1, 2],
-      labels=["relaxed", "standard", "aggressive"],
-      default_value=1,
-    )
-
     pedal_enabled = BigParamControl("pedal interceptor", NAPParamKeys.PEDAL_ENABLED,
                                      toggle_callback=_reboot_on_toggle)
     pedal_enabled.set_enabled(ui_state.is_offroad)
@@ -242,9 +216,6 @@ class NAPLayoutMici(NavScroller):
       default_value=0,
     )
     coop_steer_mode.set_enabled(ui_state.is_offroad)
-    # on: openpilot keeps the turn signal on through an armed lane change; off: the stalk alone drives it (next drive)
-    lane_change_blinker = BigParamControl("hold turn signal for lane change", NAPParamKeys.LANE_CHANGE_BLINKER)
-
     # ── Pedal hardware ───────────────────────────────
     # default_value=2 matches NAPPedalCanBus declared default in params_keys.h
     # and the runtime fallback ("any nonzero is bus 2"). If the param is set
@@ -270,38 +241,13 @@ class NAPLayoutMici(NavScroller):
     radar_settings_btn = BigButton("radar settings", "open")
     radar_settings_btn.set_click_callback(lambda: gui_app.push_widget(RadarSettingsLayoutMici()))
 
-    # ── Display ──────────────────────────────────────
-    # Pins the onroad MAX box up for the whole drive instead of letting it fade
-    # a moment after the set speed settles, and moves the driver-monitoring icon
-    # to the bottom-right so the two don't share the top-left corner. Mainly for
-    # no-pedal ACC, where the stock cluster's own readout blanks between spoofed
-    # presses. ui_state re-reads params every 5 s, so no reboot.
-    always_show_max_speed = BigParamControl("always show max speed",
-                                            "NAPAlwaysShowMaxSpeed")
-
-    # show: the road's limit top-right of the onroad view (camera sign, else OSM or an assumed 30, greyed; a camera
-    # sign turns red when well over it). cruise: also a double pull sets the camera sign plus the personality offset
-    # and follows new signs (SIGN in green). off: neither, and mapd/speedsignd don't run. Next drive.
-    speed_limits = BigMultiValueParamToggle(
-      "speed limits",
-      "NAPSpeedLimits",
-      values=[0, 1, 2],
-      labels=["off", "show", "cruise"],
-      default_value=2,
-    )
-
     epas_btn = BigButton("epas firmware", "open")
     epas_btn.set_click_callback(lambda: gui_app.push_widget(EPASLayoutMici()))
 
     self._scroller.add_widgets([
-      follow_distance,
-      regen_profile,
-      speed_limits,
       pedal_enabled,
       gas_override,
       coop_steer_mode,
-      lane_change_blinker,
-      always_show_max_speed,
       calibrate_pedal_btn,
       pedal_can_bus,
       radar_settings_btn,
