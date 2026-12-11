@@ -66,28 +66,12 @@ def camera(est, seconds, sign_mph, sign_id, osm_mph=65, v_mph=70, next_mph=0):
   return round(est.camera * CV.MS_TO_MPH), est.camera_id
 
 
-def test_big_drop_needs_the_map_to_agree():
-  # drive b4: a night misread of 30 at 70 mph on I-93 (OSM 65) cut the set speed to 32
+def test_a_big_drop_is_taken_like_any_sign():
+  # toll plazas and village entries (drive b7: 55 -> 35 at 59 mph on NH 114, no OSM limit) drop far below the speed
   est = SpeedLimitEstimator()
   assert camera(est, 1, 65, 1) == (65, 1)
-  assert camera(est, 1, 30, 2) == (65, 1)
-  assert camera(est, 3, 30, 2, v_mph=40) == (65, 1)  # still ignored once slowed down
-  assert camera(est, 1, 50, 3) == (50, 3)  # a 20 mph drop is fine
-  assert camera(est, 1, 30, 4, osm_mph=0) == (50, 3)  # no map: ignored too
-
-
-def test_big_drop_off_the_highway_needs_no_map():
-  # drive b7: a real 55 -> 35 village entry on NH 114 at 59 mph, no OSM limit there
-  est = SpeedLimitEstimator()
-  for _ in range(round(1 / DT_MDL)):
-    est.update(0, 0, 0, HighwayClass.secondary, MARKED, 59 * MPH, 35 * MPH, 1, 'NH 114')
-  assert round(est.camera * CV.MS_TO_MPH) == 35
-
-
-def test_big_drop_passes_with_the_map():
-  assert camera(SpeedLimitEstimator(), 1, 30, 1, osm_mph=30, v_mph=55) == (30, 1)  # village entry, mapped
-  assert camera(SpeedLimitEstimator(), 1, 30, 1, osm_mph=55, next_mph=30, v_mph=55) == (30, 1)  # mapped just ahead
-  assert camera(SpeedLimitEstimator(), 1, 30, 1, osm_mph=0, v_mph=45) == (30, 1)  # not a big drop
+  assert camera(est, 1, 15, 2) == (15, 2)  # a toll plaza at 70 mph, OSM says 65
+  assert camera(est, 1, 35, 3, osm_mph=0, v_mph=59) == (35, 3)
 
 
 def test_camera_sign_ends_on_a_road_change_not_a_blip():
