@@ -220,7 +220,7 @@ class LongitudinalPlanner:
                  and len(model_v) > 0 and min(model_v) >= v_ego - (FOLLOW_HOLD_PLAN_DROP if lead.present else EXP_HOLD_PLAN_DROP))
     self.exp_open_road_frames = self.exp_open_road_frames + 1 if open_road else 0
     use_e2e = experimental and self.exp_open_road_frames < EXP_HOLD_FRAMES and self.launch_frames == 0
-    if experimental and self._used_e2e and not use_e2e:
+    if self._used_e2e and not use_e2e:  # also when experimental itself turns off (above 38 mph)
       # cruise winds up to ACCEL_MAX behind the model; take over from where the plan is, not from there
       self.a_cruise = min(self.a_cruise, a_prev)
     self._used_e2e = use_e2e

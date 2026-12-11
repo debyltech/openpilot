@@ -20,7 +20,7 @@ from openpilot.selfdrive.car.car_events import CarEvents
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.events import Events, ET
 from openpilot.selfdrive.selfdrived.green_light import GreenLightHelper
-from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
+from openpilot.selfdrive.selfdrived.helpers import DynamicExperimental, ExcessiveActuationCheck
 from openpilot.selfdrive.selfdrived.preap_regen import InitEngageLatch, OverspeedCheck, PreAPChimeState, RegenDemandCheck, planned_stop_needs_brake, \
   update_preap_chimes
 from openpilot.selfdrive.selfdrived.state import StateMachine
@@ -129,6 +129,7 @@ class SelfdriveD:
     self.logged_comm_issue = None
     self.not_running_prev = None
     self.experimental_mode = False
+    self.dynamic_experimental = DynamicExperimental()
     self.personality = self.params.get("LongitudinalPersonality", return_default=True)
     self.recalibrating_seen = False
     self.dm_lockout_set = False
@@ -629,7 +630,7 @@ class SelfdriveD:
     ss.active = self.active
     ss.state = self.state_machine.state
     ss.engageable = not self.events.contains(ET.NO_ENTRY)
-    ss.experimentalMode = self.experimental_mode
+    ss.experimentalMode = self.experimental_mode and self.dynamic_experimental.update(CS.vEgo)  # the toggle, below 35 mph
     ss.personality = self.personality
 
     ss.alertText1 = self.AM.current_alert.alert_text_1

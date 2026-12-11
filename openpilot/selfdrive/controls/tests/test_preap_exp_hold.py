@@ -157,3 +157,15 @@ def test_a_braking_unsure_or_close_lead_leaves_the_model_in_charge(lead):
   planner, sm = _behind_a_lead(**lead)
   source, a_target = _run(planner, sm, EXP_HOLD_FRAMES + 40)
   assert planner.exp_open_road_frames == 0 and (source == LongitudinalPlanSource.e2e or a_target <= 0.0)
+
+
+def test_leaving_experimental_while_the_model_drives_starts_cruise_from_the_plan():
+  # dynamic experimental turns off above 38 mph; cruise wound up to ACCEL_MAX behind the model must not lurch
+  planner, sm = _planner_and_inputs()
+  sm['modelV2'].velocity.x = np.interp(ModelConstants.T_IDXS, [0, 10], [V_EGO, V_EGO - 3]).tolist()  # model easing off
+  sm['modelV2'].action.desiredAcceleration = -0.2
+  source, a_prev = _run(planner, sm, 20)
+  assert source == LongitudinalPlanSource.e2e
+  sm['selfdriveState'].experimentalMode = False
+  _, a_target = _run(planner, sm, 1)
+  assert planner.a_cruise <= a_prev + 0.1
