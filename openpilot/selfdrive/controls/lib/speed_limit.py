@@ -8,10 +8,8 @@ the sign's road while it shares a route number or name with it, or keeps its roa
 number. A road change is another road for ROAD_CHANGE_TIME, or a turn (the heading swings over TURN_ANGLE within
 TURN_WINDOW below TURN_SPEED) onto a way that doesn't share a name or number (or with no map road at all).
 OSM's next limit ahead is shown early when it's lower, so the sign drops at the posted sign rather than after it.
-On a motorway or trunk, or with no map road, a camera sign more than BIG_DROP below the current speed counts only if
-OSM (now or just ahead) agrees within MAP_AGREE: night misreads of 25-35 at 70 mph on I-93 dropped the set speed to 32
-(drive b4, 2026-12-10). Other roads have village entries that drop that far with no OSM limit (55 -> 35 on NH 114 at
-59 mph, drive b7). A rejected sign is ignored for good, so slowing down later doesn't let it through.
+Every accepted camera sign counts, however far below the speed: toll plazas and village entries drop that far with no
+OSM limit. False low reads (b4's night 25/30s on I-93) are the reader's job to stop, not a rule's (Bastian, 2026-12-11).
 """
 import re
 from collections import deque
@@ -27,14 +25,12 @@ HighwayClass = custom.HighwayClass
 
 ASSUMED_LIMIT = 30 * CV.MPH_TO_MS
 MINOR_ROADS = (HighwayClass.unclassified, HighwayClass.residential, HighwayClass.livingStreet)
-FAST_ROADS = (HighwayClass.unknown, HighwayClass.motorway, HighwayClass.motorwayLink, HighwayClass.trunk, HighwayClass.trunkLink)
 MAX_VALID_LIMIT = 40.0  # m/s; mapd encodes an explicit "no limit" as 145 km/h
 LOOKAHEAD_TIME, LOOKAHEAD_MIN = 4.0, 60.0  # s of travel / m: show a lower limit ahead this early
 LINES_TAU = 3.0  # s, low-pass of the mean ego lane-line probability (unmarked road when OSM has no road class)
 LINES_ON, LINES_OFF = 0.8, 0.5  # both lines needed: roads with only a centre line sit near 0.5
 STABLE_DOWN, STABLE_UP = 1.0, 2.0  # s a new value must hold before it shows: drops map blips
 ROAD_CHANGE_TIME = 3.0  # s on another road before a camera sign stops applying: map-matching flickers at junctions
-BIG_DROP, MAP_AGREE = 20 * CV.MPH_TO_MS, 5.5 * CV.MPH_TO_MS
 TURN_ANGLE, TURN_WINDOW, TURN_SPEED = np.radians(60), 6.0, 25 * CV.MPH_TO_MS  # a junction turn, not a highway bend
 
 # Sign mode: mph over a sign by driving personality, (aggressive, standard); relaxed and 25 and under are exact.
@@ -64,7 +60,6 @@ class SpeedLimitEstimator:
     self.camera_id = 0
     self._camera_road: set[str] = set()  # refs, names and route numbers of the ways the sign has applied on
     self._camera_class = None
-    self._rejected_id = 0
     self._off_road_time = 0.0
     self._turn = deque(maxlen=round(TURN_WINDOW / DT_MDL))  # heading change per step since the sign, rad
 
@@ -75,14 +70,10 @@ class SpeedLimitEstimator:
     (a new id is a new sign). road, road_name: mapd's way ref and name, '' when unknown. yaw_rate: rad/s, from the
     steering angle."""
     keys = {k for k in (road, road_name) if k} | set(re.findall(r'\b\d+\b', f"{road} {road_name}"))
-    if camera_id not in (self.camera_id, self._rejected_id):
-      if camera_limit > 0 and v_ego - camera_limit > BIG_DROP and highway_class in FAST_ROADS and \
-         not any(0 < m and abs(m - camera_limit) < MAP_AGREE for m in (osm_limit, next_limit)):
-        self._rejected_id = camera_id
-      else:
-        self.camera_id, self.camera, self._camera_road, self._off_road_time = camera_id, camera_limit, keys, 0.0
-        self._camera_class = highway_class if keys else None
-        self._turn.clear()
+    if camera_id != self.camera_id:
+      self.camera_id, self.camera, self._camera_road, self._off_road_time = camera_id, camera_limit, keys, 0.0
+      self._camera_class = highway_class if keys else None
+      self._turn.clear()
     self._turn.append(yaw_rate * DT_MDL if v_ego < TURN_SPEED else 0.0)
     named = bool(keys & self._camera_road)
     if self.camera and not named and abs(sum(self._turn)) > TURN_ANGLE:
