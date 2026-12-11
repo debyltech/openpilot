@@ -68,7 +68,9 @@ def get_jerk_factor(personality=log.LongitudinalPersonality.standard):
     raise NotImplementedError("Longitudinal personality not supported")
 
 
-NAP_T_FOLLOW = {2: 1.05, 3: 1.25, 4: 1.45}  # NAPFollowDistance -> seconds; 4 = stock standard
+# NAPFollowDistance -> seconds: close / normal / far. 2 keeps the 1.05 s the car drove on; 1 is a little closer
+# (Bastian, 2026-12-10); 4 = stock standard. 3 (was 1.25 s) is no longer a setting.
+NAP_T_FOLLOW = {1: 0.90, 2: 1.05, 4: 1.45}
 
 
 def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard, nap_follow_dist=None):
