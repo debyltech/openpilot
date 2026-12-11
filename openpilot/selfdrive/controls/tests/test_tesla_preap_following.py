@@ -19,8 +19,8 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.test.longitudinal_maneuvers.maneuver import Maneuver
 
 
-NAP_FOLLOW_SETTINGS = (2, 3, 4)
-NAP_FOLLOW_TIMES_S = (1.05, 1.25, 1.45)
+NAP_FOLLOW_SETTINGS = (1, 2, 4)
+NAP_FOLLOW_TIMES_S = (0.90, 1.05, 1.45)
 FOLLOW_TEST_SPEED_MPS = 25.0
 STOP_DISTANCE_M = 6.0
 FULL_LOOP_DT_S = 0.01
@@ -305,7 +305,7 @@ def test_follow_distance_change_waits_for_the_selection_to_settle():
   inputs = _make_planner_inputs(FOLLOW_TEST_SPEED_MPS)
 
   # cycling 4, 3, 4 one tap a second keeps the old gap
-  for setting in (4, 3, 4):
+  for setting in (4, 1, 4):
     params.nap_follow_dist = setting
     for _ in range(20):
       planner.update(inputs)
@@ -321,7 +321,7 @@ def test_follow_distance_change_waits_for_the_selection_to_settle():
   assert planner.t_follow == NAP_FOLLOW_TIMES_S[-1]
 
 
-@pytest.mark.parametrize("nap_follow_dist", [-1, 0, 1, 5, 7, 8])
+@pytest.mark.parametrize("nap_follow_dist", [-1, 0, 3, 5, 7, 8])
 def test_invalid_nap_follow_setting_publishes_zero_and_uses_personality(nap_follow_dist):
   params = _MutablePlannerParams(nap_follow_dist)
   planner = LongitudinalPlanner(_make_preap_params(), init_v=FOLLOW_TEST_SPEED_MPS, params=params)

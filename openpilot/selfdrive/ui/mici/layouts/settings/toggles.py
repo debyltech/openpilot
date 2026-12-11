@@ -34,10 +34,10 @@ class TogglesLayoutMici(NavScroller):
     # personality offset and follows new signs (SIGN in green). Applies within a second, also while driving.
     speed_limits = BigMultiValueParamToggle("speed limits", "NAPSpeedLimits", values=[0, 1, 2],
                                             labels=["off", "show", "cruise"], default_value=2)
-    # Follow gap (s) per NAPFollowDistance 2..4, from long_mpc.NAP_T_FOLLOW; a stored 1 or 5-7 resets to 4. The planner
+    # Follow gap per NAPFollowDistance 1/2/4 = 0.90/1.05/1.45 s (long_mpc.NAP_T_FOLLOW); another stored value resets to 4. The planner
     # applies a change once the selection has held for 4 s, so cycling through values while driving doesn't jerk the car.
-    follow_gap = BigMultiValueParamToggle("follow gap", NAPParamKeys.FOLLOW_DISTANCE, values=[2, 3, 4],
-                                          labels=["1.05 s", "1.25 s", "1.45 s"], default_value=4)
+    follow_gap = BigMultiValueParamToggle("follow gap", NAPParamKeys.FOLLOW_DISTANCE, values=[1, 2, 4],
+                                          labels=["close", "normal", "far"], default_value=4)
     # How hard the pedal lifts into regen for a decel request, and how firmly it pulls back past the set speed.
     # Stronger also prompts BRAKE earlier. Read live by the car controller.
     braking_strength = BigMultiValueParamToggle("braking strength", NAPParamKeys.REGEN_PROFILE, values=[0, 1, 2],
