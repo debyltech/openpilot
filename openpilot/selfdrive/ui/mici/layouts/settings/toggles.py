@@ -21,7 +21,7 @@ class TogglesLayoutMici(NavScroller):
                                                                "aggressive +5, standard +3, relaxed exactly the limit.\n" +
                                                                "Aggressive also speeds up and slows a little firmer.\n" +
                                                                "The follow gap is its own setting.")
-    self._experimental_btn = BigParamControl("experimental mode", "ExperimentalMode",
+    self._experimental_btn = BigParamControl("dynamic experimental", "ExperimentalMode",
                                        description_icon=gui_app.texture("icons_mici/experimental_mode.png", 64, 64),
                                        description="Below 35 mph the driving model controls gas and brakes:\n" +
                                                    "it stops for red lights and stop signs.\n" +
