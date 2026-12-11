@@ -5,6 +5,9 @@ Tesla MCU map limit was dropped: it fills unposted roads with the 55 statutory d
 A camera sign holds until the next sign or a road change: mapd's way ref/name differs for ROAD_CHANGE_TIME, or, when
 mapd has no road (no GPS fix, no tile), a turn: the heading swings over TURN_ANGLE within TURN_WINDOW below TURN_SPEED.
 OSM's next limit ahead is shown early when it's lower, so the sign drops at the posted sign rather than after it.
+A camera sign more than BIG_DROP below the current speed counts only if OSM (now or just ahead) agrees within MAP_AGREE:
+night highway misreads of 25-35 at 70 mph dropped the set speed to 32 (drive b4, 2026-12-10). Village entries with a
+mapped limit still pass; a rejected sign is ignored for good, so slowing down later doesn't let it through.
 """
 from collections import deque
 
@@ -25,6 +28,7 @@ LINES_TAU = 3.0  # s, low-pass of the mean ego lane-line probability (unmarked r
 LINES_ON, LINES_OFF = 0.8, 0.5  # both lines needed: roads with only a centre line sit near 0.5
 STABLE_DOWN, STABLE_UP = 1.0, 2.0  # s a new value must hold before it shows: drops map blips
 ROAD_CHANGE_TIME = 3.0  # s on another road before a camera sign stops applying: map-matching flickers at junctions
+BIG_DROP, MAP_AGREE = 20 * CV.MPH_TO_MS, 5.5 * CV.MPH_TO_MS
 TURN_ANGLE, TURN_WINDOW, TURN_SPEED = np.radians(60), 6.0, 25 * CV.MPH_TO_MS  # a junction turn, not a highway bend
 
 # Sign mode: mph over a sign by driving personality, (aggressive, standard); relaxed and 25 and under are exact.
@@ -53,6 +57,7 @@ class SpeedLimitEstimator:
     self.camera = 0.0
     self.camera_id = 0
     self._camera_road = ''
+    self._rejected_id = 0
     self._off_road_time = 0.0
     self._turn = deque(maxlen=round(TURN_WINDOW / DT_MDL))  # heading change per step since the sign, rad
 
@@ -61,9 +66,13 @@ class SpeedLimitEstimator:
              yaw_rate: float = 0.0) -> None:
     """OSM values from mapdOut (m/s, m), 0 when mapd is off or has no tile. Camera: speedSign's held sign and its id
     (a new id is a new sign). road: mapd's way ref or name, '' when unknown. yaw_rate: rad/s, from the steering angle."""
-    if camera_id != self.camera_id:
-      self.camera_id, self.camera, self._camera_road, self._off_road_time = camera_id, camera_limit, road, 0.0
-      self._turn.clear()
+    if camera_id not in (self.camera_id, self._rejected_id):
+      if camera_limit > 0 and v_ego - camera_limit > BIG_DROP and \
+         not any(0 < m and abs(m - camera_limit) < MAP_AGREE for m in (osm_limit, next_limit)):
+        self._rejected_id = camera_id
+      else:
+        self.camera_id, self.camera, self._camera_road, self._off_road_time = camera_id, camera_limit, road, 0.0
+        self._turn.clear()
     self._turn.append(yaw_rate * DT_MDL if v_ego < TURN_SPEED else 0.0)
     if self.camera and not road and abs(sum(self._turn)) > TURN_ANGLE:
       self.camera = 0.0  # turned onto another road

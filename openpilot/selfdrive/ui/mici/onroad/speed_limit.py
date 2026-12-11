@@ -57,7 +57,7 @@ class SpeedLimitSign(Widget):
     alpha = self._alpha.update(1.0 if self._visible else 0.0)
     if alpha < 1e-2:
       return
-    over = ui_state.speed_limit_overspeed and self._camera and overspeed(self._speed, self._limit, ui_state.is_metric)
+    over = self._camera and overspeed(self._speed, self._limit, ui_state.is_metric)
     right = rect.x + rect.width - INSET_X
     if ui_state.is_metric:
       self._draw_vienna(rl.Vector2(right - RING_R, rect.y + INSET_Y + RING_R), over, alpha)
