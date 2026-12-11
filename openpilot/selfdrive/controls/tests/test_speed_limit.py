@@ -76,6 +76,14 @@ def test_big_drop_needs_the_map_to_agree():
   assert camera(est, 1, 30, 4, osm_mph=0) == (50, 3)  # no map: ignored too
 
 
+def test_big_drop_off_the_highway_needs_no_map():
+  # drive b7: a real 55 -> 35 village entry on NH 114 at 59 mph, no OSM limit there
+  est = SpeedLimitEstimator()
+  for _ in range(round(1 / DT_MDL)):
+    est.update(0, 0, 0, HighwayClass.secondary, MARKED, 59 * MPH, 35 * MPH, 1, 'NH 114')
+  assert round(est.camera * CV.MS_TO_MPH) == 35
+
+
 def test_big_drop_passes_with_the_map():
   assert camera(SpeedLimitEstimator(), 1, 30, 1, osm_mph=30, v_mph=55) == (30, 1)  # village entry, mapped
   assert camera(SpeedLimitEstimator(), 1, 30, 1, osm_mph=55, next_mph=30, v_mph=55) == (30, 1)  # mapped just ahead
@@ -89,9 +97,34 @@ def test_camera_sign_ends_on_a_road_change_not_a_blip():
       est.update(50 * MPH, 0, 0, HighwayClass.secondary, MARKED, 40 * MPH, 35 * MPH, 1, road)
     return round(est.limit * CV.MS_TO_MPH), est.source
   step(3, 'NH 103')
-  assert step(1, 'Main Street') == (35, Source.camera)  # map-matching flicker at a junction
+  assert step(1, 'NH 114') == (35, Source.camera)  # map-matching flicker at a junction
   assert step(3, 'NH 103') == (35, Source.camera)
-  assert step(6, 'Main Street') == (50, Source.osm)
+  assert step(6, 'NH 114') == (50, Source.osm)
+
+
+def test_camera_sign_holds_across_the_ways_of_one_road():
+  # drives b7/b9: OSM splits NH 114 into "Henniker Road" (no ref), "State Route 114" and ref "NH 114"; a 55 was lost
+  est = SpeedLimitEstimator()
+  def step(seconds, ref, name, cls=HighwayClass.secondary, yaw_dps=0.0, v_mph=59):
+    for _ in range(round(seconds / DT_MDL)):
+      est.update(0, 0, 0, cls, MARKED, v_mph * MPH, 55 * MPH, 1, ref, np.radians(yaw_dps), name)
+    return round(est.limit * CV.MS_TO_MPH), est.source
+  assert step(3, '', 'Henniker Road') == (55, Source.camera)
+  assert step(5, '', 'State Route 114') == (55, Source.camera)  # same class, no conflicting route number
+  assert step(5, 'NH 114', 'Bradford Road') == (55, Source.camera)  # shares 114
+  assert step(5, 'NH 114', 'State Route 114', HighwayClass.primary) == (55, Source.camera)
+  assert step(6, 'NH 103', 'Main Street') == (0, Source.unknown)  # another route: 3 s on it, then 2 s to show
+
+
+def test_camera_sign_ends_on_a_turn_onto_an_unnumbered_street():
+  est = SpeedLimitEstimator()
+  def step(seconds, name, yaw_dps, v_mph):
+    for _ in range(round(seconds / DT_MDL)):
+      est.update(0, 0, 0, HighwayClass.tertiary, MARKED, v_mph * MPH, 35 * MPH, 1, '', np.radians(yaw_dps), name)
+    return round(est.limit * CV.MS_TO_MPH), est.source
+  assert step(3, 'Main Street', 0, 30) == (35, Source.camera)
+  assert step(5, 'Elm Street', 0, 30) == (35, Source.camera)  # the street goes on under another name
+  assert step(5, 'Elm Street', 22, 12) == (0, Source.unknown)  # a 90 deg turn at a junction
 
 
 def test_camera_sign_ends_on_a_turn_when_mapd_has_no_road():

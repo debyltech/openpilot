@@ -2,13 +2,18 @@
 
 Sources, best first: the camera sign reader (speedsignd), OSM via mapd, then an assumed 30 mph on minor roads. The
 Tesla MCU map limit was dropped: it fills unposted roads with the 55 statutory default (drives 88-8a, 2026-12-04).
-A camera sign holds until the next sign or a road change: mapd's way ref/name differs for ROAD_CHANGE_TIME, or, when
-mapd has no road (no GPS fix, no tile), a turn: the heading swings over TURN_ANGLE within TURN_WINDOW below TURN_SPEED.
+A camera sign holds until the next sign or a road change. OSM splits one road into ways tagged differently ("NH 114",
+"State Route 114", "Henniker Road" with no ref: drives b7/b9 lost a 55 within seconds, 2026-12-11), so a way counts as
+the sign's road while it shares a route number or name with it, or keeps its road class without a conflicting route
+number. A road change is another road for ROAD_CHANGE_TIME, or a turn (the heading swings over TURN_ANGLE within
+TURN_WINDOW below TURN_SPEED) onto a way that doesn't share a name or number (or with no map road at all).
 OSM's next limit ahead is shown early when it's lower, so the sign drops at the posted sign rather than after it.
-A camera sign more than BIG_DROP below the current speed counts only if OSM (now or just ahead) agrees within MAP_AGREE:
-night highway misreads of 25-35 at 70 mph dropped the set speed to 32 (drive b4, 2026-12-10). Village entries with a
-mapped limit still pass; a rejected sign is ignored for good, so slowing down later doesn't let it through.
+On a motorway or trunk, or with no map road, a camera sign more than BIG_DROP below the current speed counts only if
+OSM (now or just ahead) agrees within MAP_AGREE: night misreads of 25-35 at 70 mph on I-93 dropped the set speed to 32
+(drive b4, 2026-12-10). Other roads have village entries that drop that far with no OSM limit (55 -> 35 on NH 114 at
+59 mph, drive b7). A rejected sign is ignored for good, so slowing down later doesn't let it through.
 """
+import re
 from collections import deque
 
 import numpy as np
@@ -22,6 +27,7 @@ HighwayClass = custom.HighwayClass
 
 ASSUMED_LIMIT = 30 * CV.MPH_TO_MS
 MINOR_ROADS = (HighwayClass.unclassified, HighwayClass.residential, HighwayClass.livingStreet)
+FAST_ROADS = (HighwayClass.unknown, HighwayClass.motorway, HighwayClass.motorwayLink, HighwayClass.trunk, HighwayClass.trunkLink)
 MAX_VALID_LIMIT = 40.0  # m/s; mapd encodes an explicit "no limit" as 145 km/h
 LOOKAHEAD_TIME, LOOKAHEAD_MIN = 4.0, 60.0  # s of travel / m: show a lower limit ahead this early
 LINES_TAU = 3.0  # s, low-pass of the mean ego lane-line probability (unmarked road when OSM has no road class)
@@ -56,30 +62,39 @@ class SpeedLimitEstimator:
     self._candidate_time = 0.0
     self.camera = 0.0
     self.camera_id = 0
-    self._camera_road = ''
+    self._camera_road: set[str] = set()  # refs, names and route numbers of the ways the sign has applied on
+    self._camera_class = None
     self._rejected_id = 0
     self._off_road_time = 0.0
     self._turn = deque(maxlen=round(TURN_WINDOW / DT_MDL))  # heading change per step since the sign, rad
 
   def update(self, osm_limit: float, next_limit: float, next_distance: float, highway_class,
              lane_line_probs, v_ego: float, camera_limit: float = 0.0, camera_id: int = 0, road: str = '',
-             yaw_rate: float = 0.0) -> None:
+             yaw_rate: float = 0.0, road_name: str = '') -> None:
     """OSM values from mapdOut (m/s, m), 0 when mapd is off or has no tile. Camera: speedSign's held sign and its id
-    (a new id is a new sign). road: mapd's way ref or name, '' when unknown. yaw_rate: rad/s, from the steering angle."""
+    (a new id is a new sign). road, road_name: mapd's way ref and name, '' when unknown. yaw_rate: rad/s, from the
+    steering angle."""
+    keys = {k for k in (road, road_name) if k} | set(re.findall(r'\b\d+\b', f"{road} {road_name}"))
     if camera_id not in (self.camera_id, self._rejected_id):
-      if camera_limit > 0 and v_ego - camera_limit > BIG_DROP and \
+      if camera_limit > 0 and v_ego - camera_limit > BIG_DROP and highway_class in FAST_ROADS and \
          not any(0 < m and abs(m - camera_limit) < MAP_AGREE for m in (osm_limit, next_limit)):
         self._rejected_id = camera_id
       else:
-        self.camera_id, self.camera, self._camera_road, self._off_road_time = camera_id, camera_limit, road, 0.0
+        self.camera_id, self.camera, self._camera_road, self._off_road_time = camera_id, camera_limit, keys, 0.0
+        self._camera_class = highway_class if keys else None
         self._turn.clear()
     self._turn.append(yaw_rate * DT_MDL if v_ego < TURN_SPEED else 0.0)
-    if self.camera and not road and abs(sum(self._turn)) > TURN_ANGLE:
+    named = bool(keys & self._camera_road)
+    if self.camera and not named and abs(sum(self._turn)) > TURN_ANGLE:
       self.camera = 0.0  # turned onto another road
-    if self.camera and road:
+    if self.camera and keys:
       if not self._camera_road:
-        self._camera_road = road  # read before map matching knew the road
-      self._off_road_time = self._off_road_time + DT_MDL if road != self._camera_road else 0.0
+        self._camera_road, self._camera_class = set(keys), highway_class  # read before map matching knew the road
+      numbers, sign_numbers = {k for k in keys if k.isdigit()}, {k for k in self._camera_road if k.isdigit()}
+      other = not named and (highway_class != self._camera_class or bool(numbers and sign_numbers))
+      self._off_road_time = self._off_road_time + DT_MDL if other else 0.0
+      if not other:  # the road's other tags, so the next split way still matches; a bare name only by a shared key
+        self._camera_road |= keys if named else numbers
       if self._off_road_time >= ROAD_CHANGE_TIME:
         self.camera = 0.0
 
