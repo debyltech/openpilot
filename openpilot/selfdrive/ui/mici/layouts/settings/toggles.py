@@ -23,11 +23,11 @@ class TogglesLayoutMici(NavScroller):
                                                                "The follow gap is its own setting.")
     self._experimental_btn = BigParamControl("experimental mode", "ExperimentalMode",
                                        description_icon=gui_app.texture("icons_mici/experimental_mode.png", 64, 64),
-                                       description="Let the driving model control gas and brakes.\n" +
-                                                   "Includes stopping for red lights and stop signs.\n" +
-                                                   "Set speed is a maximum, not a target.\n" +
+                                       description="Below 35 mph the driving model controls gas and brakes:\n" +
+                                                   "it stops for red lights and stop signs.\n" +
+                                                   "Above 38 mph it's normal cruise again: set speed and the car ahead.\n" +
                                                    "These are alpha features. Expect mistakes.\n" +
-                                                   "The path colors show acceleration and braking.")
+                                                   "The path turns colored while the model is in charge.")
 
     # off: no sign, mapd/speedsignd stopped. show: the road's limit top-right (camera sign, else OSM or an assumed 30,
     # greyed; a camera sign turns red when well over it). cruise: also a double pull sets the camera sign plus the

@@ -8,9 +8,28 @@ from openpilot.selfdrive.locationd.helpers import Pose
 from opendbc.car import ACCELERATION_DUE_TO_GRAVITY
 from opendbc.car.lateral import ISO_LATERAL_ACCEL
 from opendbc.car.interfaces import ACCEL_MIN, ACCEL_MAX
+from opendbc.car.common.conversions import Conversions as CV
 
 MIN_EXCESSIVE_ACTUATION_COUNT = int(0.25 / DT_CTRL)
 MIN_LATERAL_ENGAGE_BUFFER = int(1 / DT_CTRL)
+
+
+class DynamicExperimental:
+  """The experimental mode toggle means "experimental at city speeds": the model drives gas and brakes below 35 mph
+  (lights, stop signs, turns) and plain cruise with lead following above 38 mph, where the model's random slowdowns
+  only cost attention (Bastian, 2026-12-11). The 3 mph gap keeps it from flapping at a steady 35-38."""
+  ON_BELOW = 35 * CV.MPH_TO_MS
+  OFF_ABOVE = 38 * CV.MPH_TO_MS
+
+  def __init__(self):
+    self.active = True
+
+  def update(self, v_ego: float) -> bool:
+    if v_ego < self.ON_BELOW:
+      self.active = True
+    elif v_ego > self.OFF_ABOVE:
+      self.active = False
+    return self.active
 
 
 class ExcessiveActuationType(StrEnum):
