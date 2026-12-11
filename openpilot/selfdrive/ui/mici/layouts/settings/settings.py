@@ -22,7 +22,7 @@ class SettingsLayout(NavScroller):
     self._params = Params()
 
     toggles_panel = TogglesLayoutMici()
-    toggles_btn = SettingsBigButton("toggles", "", gui_app.texture("icons_mici/settings.png", 64, 64))
+    toggles_btn = SettingsBigButton("driving", "", gui_app.texture("icons_mici/settings.png", 64, 64))
     toggles_btn.set_click_callback(lambda: gui_app.push_widget(toggles_panel))
 
     network_panel = NetworkLayoutMici()
@@ -46,15 +46,15 @@ class SettingsLayout(NavScroller):
     firehose_btn.set_click_callback(lambda: gui_app.push_widget(firehose_panel))
 
     nap_panel = NAPLayoutMici()
-    nap_btn = SettingsBigButton("nap", "", gui_app.texture("icons_mici/settings/comma_icon.png", 33, 60))
+    nap_btn = SettingsBigButton("car setup", "", gui_app.texture("icons_mici/settings/comma_icon.png", 33, 60))
     nap_btn.set_click_callback(lambda: gui_app.push_widget(nap_panel))
 
     self._scroller.add_widgets([
-      toggles_btn,
+      toggles_btn,  # driving
+      nap_btn,  # car setup
       network_btn,
       self._device_button,
       software_btn,
-      nap_btn,
       firehose_btn,
       developer_btn,
     ])

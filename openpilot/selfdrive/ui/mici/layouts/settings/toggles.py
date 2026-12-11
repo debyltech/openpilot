@@ -2,22 +2,25 @@ from openpilot.cereal import log
 
 from openpilot.system.ui.widgets.scroller import NavScroller
 from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle
+from openpilot.selfdrive.ui.mici.widgets.big_multi_value_param import BigMultiValueParamToggle
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.settings.common import restart_needed_callback
 from openpilot.selfdrive.ui.ui_state import ui_state
+from opendbc.car.tesla.preap.nap_params import NAPParamKeys
 
 PERSONALITY_TO_INT = log.LongitudinalPersonality.schema.enumerants
 
 
 class TogglesLayoutMici(NavScroller):
+  """The "driving" menu: what you'd change on the road first, set-once items after. Car hardware is under "car setup"."""
   def __init__(self):
     super().__init__()
 
     self._personality_toggle = BigMultiParamToggle("driving personality", "LongitudinalPersonality", ["aggressive", "standard", "relaxed"],
-                                                   description="Standard is recommended.\n" +
-                                                               "Aggressive follows closer, with firmer gas and braking.\n" +
-                                                               "Relaxed leaves more space.\n" +
-                                                               "Use the steering wheel distance button on supported cars.")
+                                                   description="How far over a speed sign cruise drives:\n" +
+                                                               "aggressive +5, standard +3, relaxed exactly the limit.\n" +
+                                                               "Aggressive also speeds up and slows a little firmer.\n" +
+                                                               "The follow gap is its own setting.")
     self._experimental_btn = BigParamControl("experimental mode", "ExperimentalMode",
                                        description_icon=gui_app.texture("icons_mici/experimental_mode.png", 64, 64),
                                        description="Let the driving model control gas and brakes.\n" +
@@ -25,15 +28,28 @@ class TogglesLayoutMici(NavScroller):
                                                    "Set speed is a maximum, not a target.\n" +
                                                    "These are alpha features. Expect mistakes.\n" +
                                                    "The path colors show acceleration and braking.")
+
+    # off: no sign, mapd/speedsignd stopped. show: the road's limit top-right (camera sign, else OSM or an assumed 30,
+    # greyed; a camera sign turns red when well over it). cruise: also a double pull sets the camera sign plus the
+    # personality offset and follows new signs (SIGN in green). Applies within a second, also while driving.
+    speed_limits = BigMultiValueParamToggle("speed limits", "NAPSpeedLimits", values=[0, 1, 2],
+                                            labels=["off", "show", "cruise"], default_value=2)
+    # Follow gap (s) per NAPFollowDistance 2..4, from long_mpc.NAP_T_FOLLOW; a stored 1 or 5-7 resets to 4. The planner
+    # applies a change once the selection has held for 4 s, so cycling through values while driving doesn't jerk the car.
+    follow_gap = BigMultiValueParamToggle("follow gap", NAPParamKeys.FOLLOW_DISTANCE, values=[2, 3, 4],
+                                          labels=["1.05 s", "1.25 s", "1.45 s"], default_value=4)
+    # How hard the pedal lifts into regen for a decel request, and how firmly it pulls back past the set speed.
+    # Stronger also prompts BRAKE earlier. Read live by the car controller.
+    braking_strength = BigMultiValueParamToggle("braking strength", NAPParamKeys.REGEN_PROFILE, values=[0, 1, 2],
+                                                labels=["gentle", "standard", "firm"], default_value=1)
+    # Pins the onroad MAX box up for the whole drive instead of fading after the set speed settles (and moves the
+    # driver-monitoring icon bottom-right). ui_state re-reads params every 5 s.
+    always_show_max_speed = BigParamControl("always show max speed", "NAPAlwaysShowMaxSpeed")
+    # on: openpilot keeps the turn signal on through an armed lane change; off: the stalk alone drives it.
+    lane_change_blinker = BigParamControl("keep blinker on for lane change", NAPParamKeys.LANE_CHANGE_BLINKER)
+
     is_metric_toggle = BigParamControl("use metric units", "IsMetric")
-    ldw_toggle = BigParamControl("lane departure warnings", "IsLdwEnabled",
-                                 description="Warn when you drift across a detected lane line.\n" +
-                                             "Only above 31 mph (50 km/h), with no turn signal.")
     always_on_dm_toggle = BigParamControl("always-on driver monitor", "AlwaysOnDM", description="Monitor the driver even when openpilot is not engaged.")
-    green_light_toggle = BigParamControl("green light chime", "GreenLightAlert",
-                                         description="Chime when the light ahead turns green while you're stopped.")
-    lead_depart_toggle = BigParamControl("lead departure chime", "LeadDepartAlert",
-                                         description="Chime when the car ahead pulls away while you're stopped.")
     record_front = BigParamControl("record & upload cabin camera", "RecordFront",
                                    description_icon=gui_app.texture("icons_mici/settings/device/cameras.png", 64, 64),
                                    toggle_callback=restart_needed_callback, description="Upload cabin camera data to help improve driver monitoring.")
@@ -44,29 +60,31 @@ class TogglesLayoutMici(NavScroller):
     enable_openpilot = BigParamControl("enable openpilot", "OpenpilotEnabledToggle", toggle_callback=restart_needed_callback,
                                        description="Enable to use openpilot driver assistance.\n" +
                                                    "Disable to use your car's stock driver assistance.")
+    # Hidden (params and alert code kept; all off on the car): lane departure warnings (IsLdwEnabled), green light
+    # (GreenLightAlert) and lead departure (LeadDepartAlert) chimes. Pre-AP can't hold a stop yet (no iBooster).
 
     self._scroller.add_widgets([
-      self._personality_toggle,
       self._experimental_btn,
+      speed_limits,
+      follow_gap,
+      self._personality_toggle,
+      braking_strength,
+      always_show_max_speed,
+      lane_change_blinker,
       is_metric_toggle,
-      ldw_toggle,
       always_on_dm_toggle,
       record_front,
       record_mic,
       enable_openpilot,
-      # stopped-car chimes last: pre-AP can't hold a stop yet (no iBooster)
-      green_light_toggle,
-      lead_depart_toggle,
     ])
 
     # Toggle lists
     self._refresh_toggles = (
       ("ExperimentalMode", self._experimental_btn),
+      ("NAPAlwaysShowMaxSpeed", always_show_max_speed),
+      (NAPParamKeys.LANE_CHANGE_BLINKER, lane_change_blinker),
       ("IsMetric", is_metric_toggle),
-      ("IsLdwEnabled", ldw_toggle),
       ("AlwaysOnDM", always_on_dm_toggle),
-      ("GreenLightAlert", green_light_toggle),
-      ("LeadDepartAlert", lead_depart_toggle),
       ("RecordFront", record_front),
       ("RecordAudio", record_mic),
       ("OpenpilotEnabledToggle", enable_openpilot),
