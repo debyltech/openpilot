@@ -3,7 +3,7 @@
 
 Publishes speedSign: the last accepted sign (held for the drive; plannerd decides when a road change ends it) and every
 detection with its read. It feeds the speed-limit sign and sign mode's set speed.
-Runs onroad while NAPSpeedSignCamera is on.
+Runs onroad while NAPSpeedLimits is "show" or "cruise".
 GPU work runs at KGSL priority 15, below modeld and DM (12), and pauses while the device isn't thermally ok or
 modeld drops frames.
 A sign is accepted after MIN_VOTES confident reads of one value on one tracked sign, with at least VOTE_SHARE of the

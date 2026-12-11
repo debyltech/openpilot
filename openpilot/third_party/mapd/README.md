@@ -6,7 +6,7 @@
 
 Used display-only: `mapdOut.speedLimit` drives the comma 4 speed-limit sign. All of mapd's speed-control
 features are off by default (its `settings/defaults.json`), and nothing that controls the car reads `mapdOut`: plannerd only folds it into the speed-limit sign estimate.
-Runs while `NAPSpeedLimitSign` is on (default off: OSM limits are often wrong on rural roads), offroad too.
+Runs while `NAPSpeedLimits` is "show" or "cruise" (NAP menu "speed limits"), offroad too.
 
 Maps are downloaded once per region over Wi-Fi, into `/data/media/0/osm`. Over SSH, with mapd running:
 

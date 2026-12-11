@@ -54,7 +54,7 @@ class Controls:
     self.CI = interfaces[self.CP.carFingerprint](self.CP)
     self.is_preap = self.CP.carFingerprint == "TESLA_MODEL_S_PREAP"
     self.hold_blinker = self.params.get_bool("NAPLaneChangeBlinker")
-    self.sign_mode = self.params.get_bool("NAPSpeedSignCamera")  # camera speed signs: a double pull follows them
+    self.sign_mode = (self.params.get("NAPSpeedLimits", return_default=True) or 0) == 2  # camera speed signs: a double pull follows them
 
     self.sm = messaging.SubMaster(['lateralDelay', 'vehicleParameters', 'lateralTorqueParameters', 'modelV2', 'selfdriveState',
                                    'extrinsicsCalibration', 'deviceMotion', 'longitudinalPlan', 'lateralManeuverPlan', 'carState', 'carOutput',

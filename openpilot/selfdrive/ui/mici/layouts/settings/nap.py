@@ -260,14 +260,10 @@ class NAPLayoutMici(NavScroller):
     )
     pedal_can_bus.set_enabled(ui_state.is_offroad)
 
-    pedal_calib_status = BigButton(
-      "pedal calibration",
-      "calibrated" if self._params.get_bool(NAPParamKeys.PEDAL_CALIB_DONE) else "not calibrated",
-    )
-
     # Pedal calibration is hosted in-process. Engaged/moving stay blocked;
     # waiting for vehicle state still opens the wizard so Start can show why.
-    calibrate_pedal_btn = BigButton("calibrate pedal", "start")
+    calibrate_pedal_btn = BigButton("calibrate pedal",
+                                    "calibrated" if self._params.get_bool(NAPParamKeys.PEDAL_CALIB_DONE) else "not calibrated")
     calibrate_pedal_btn.set_click_callback(open_pedal_wizard)
     calibrate_pedal_btn.set_enabled(pedal_calibration_entry_enabled)
 
@@ -283,16 +279,39 @@ class NAPLayoutMici(NavScroller):
     always_show_max_speed = BigParamControl("always show max speed",
                                             "NAPAlwaysShowMaxSpeed")
 
-    # Road speed limit, top-right of the onroad view, engaged or not (plannerd's estimate: camera sign, else OSM
-    # via mapd or an assumed 30 on minor roads, greyed). Overspeed turns a camera-read sign red above the limit plus
-    # max(10 %, 5 mph / 8 km/h). Both re-read every 5 s, no reboot.
-    speed_limit_sign = BigParamControl("speed limit sign", "NAPSpeedLimitSign")
-    speed_limit_overspeed = BigParamControl("overspeed warning", "NAPSpeedLimitOverspeed")
-    # speedsignd reads speed-limit signs from the road camera, and a double pull's set speed follows them (sign mode).
-    # Off: plain cruise. Starts with the next drive.
-    speed_sign_camera = BigParamControl("camera speed signs", "NAPSpeedSignCamera")
+    # show: the road's limit top-right of the onroad view (camera sign, else OSM or an assumed 30, greyed; a camera
+    # sign turns red when well over it). cruise: also a double pull sets the camera sign plus the personality offset
+    # and follows new signs (SIGN in green). off: neither, and mapd/speedsignd don't run. Next drive.
+    speed_limits = BigMultiValueParamToggle(
+      "speed limits",
+      "NAPSpeedLimits",
+      values=[0, 1, 2],
+      labels=["off", "show", "cruise"],
+      default_value=2,
+    )
 
-    # ── Actions ──────────────────────────────────────
+    epas_btn = BigButton("epas firmware", "open")
+    epas_btn.set_click_callback(lambda: gui_app.push_widget(EPASLayoutMici()))
+
+    self._scroller.add_widgets([
+      follow_distance,
+      regen_profile,
+      speed_limits,
+      pedal_enabled,
+      gas_override,
+      coop_steer_mode,
+      lane_change_blinker,
+      always_show_max_speed,
+      calibrate_pedal_btn,
+      pedal_can_bus,
+      radar_settings_btn,
+      epas_btn,
+    ])
+
+
+class EPASLayoutMici(NavScroller):
+  def __init__(self):
+    super().__init__()
     backup_epas_btn = BigButton("backup epas", "extract")
     backup_epas_btn.set_click_callback(
       lambda: launch_script("Backup EPAS Firmware", BACKUP_EPAS_INSTRUCTIONS,
@@ -316,23 +335,5 @@ class NAPLayoutMici(NavScroller):
       ))
     restore_epas_btn.set_enabled(ui_state.is_offroad)
 
-    self._scroller.add_widgets([
-      follow_distance,
-      regen_profile,
-      pedal_enabled,
-      gas_override,
-      coop_steer_mode,
-      lane_change_blinker,
-      pedal_can_bus,
-      pedal_calib_status,
-      calibrate_pedal_btn,
-      radar_settings_btn,
-      always_show_max_speed,
-      speed_limit_sign,
-      speed_limit_overspeed,
-      speed_sign_camera,
-      backup_epas_btn,
-      flash_epas_btn,
-      restore_epas_btn,
-    ])
+    self._scroller.add_widgets([backup_epas_btn, flash_epas_btn, restore_epas_btn])
 

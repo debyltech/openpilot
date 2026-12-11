@@ -58,12 +58,15 @@ def only_onroad(started: bool, params: Params, CP: car.CarParams) -> bool:
 def navigation(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started and params.get_bool("NavigationEnabled")
 
+def speed_limits(params: Params) -> int:
+  return params.get("NAPSpeedLimits", return_default=True) or 0  # 0 off, 1 show, 2 show + cruise
+
 def speed_limit_sign(started: bool, params: Params, CP: car.CarParams) -> bool:
   # offroad too, so map downloads (ssh: ./mapd i) work while parked
-  return params.get_bool("NAPSpeedLimitSign")
+  return speed_limits(params) > 0
 
 def speed_sign_camera(started: bool, params: Params, CP: car.CarParams) -> bool:
-  return started and params.get_bool("NAPSpeedSignCamera")
+  return started and speed_limits(params) > 0
 
 def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return not started
