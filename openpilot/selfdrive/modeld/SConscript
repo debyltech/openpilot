@@ -69,3 +69,10 @@ for cam_w, cam_h in camera_configs:
          f'--frame {cam_w},{cam_h},{stride},{y_height},{uv_height},{frame_size} --warp-to {dm_w}x{dm_h} '
          f'--layout luma --border-fill 16 --transform-device NPY --output {dm_pkl_path}')
   lenv.Command(dm_pkl_path, tinygrad_files + warp_deps + [Value(cmd)], cmd)
+
+# NAP: speedsignd's nets. The leading "-" keeps a failure here from failing the whole build: speedsignd then compiles at drive start
+if arch == 'comma_arm64':
+  ss = Dir('#openpilot/selfdrive/speedsign')
+  ss_npz, ss_pkl = ss.File('models/speedsign.npz').abspath, ss.File('models/speedsign_tinygrad.pkl').abspath
+  cmd = f'-{taskset}python3 -m openpilot.selfdrive.speedsign.compile_model "{ss_npz}" "{ss_pkl}"'
+  lenv.Command(ss_pkl, tinygrad_files + [ss_npz, ss.File('model.py'), ss.File('compile_model.py'), Value(cmd)], cmd)
