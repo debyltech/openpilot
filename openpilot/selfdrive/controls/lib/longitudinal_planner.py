@@ -10,7 +10,7 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.speed_limit import SpeedLimitEstimator
+from openpilot.selfdrive.controls.lib.speed_limit import AHEAD_ACCEL_MIN, AheadSlowdown, SpeedLimitEstimator
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import (
   LongitudinalMpc,
   LongitudinalPlanSource,
@@ -74,7 +74,7 @@ def get_max_accel(v_ego):
 def get_coast_accel(pitch):
   return np.sin(pitch) * -5.65 - 0.3  # fitted from data using xx/projects/allow_throttle/compute_coast_accel.py
 
-def get_cruise_accel(e2e, v_cruise, v_ego, a_cruise_prev, angle_steers, CP, dt, accel_coast, allow_throttle):
+def get_cruise_accel(e2e, v_cruise, v_ego, a_cruise_prev, angle_steers, CP, dt, accel_coast, allow_throttle, min_accel=A_CRUISE_MIN):
   max_accel = ACCEL_MAX if e2e else get_max_accel(v_ego)
 
   if not e2e:
@@ -87,7 +87,7 @@ def get_cruise_accel(e2e, v_cruise, v_ego, a_cruise_prev, angle_steers, CP, dt, 
       coast_limit = np.interp(v_ego, [MIN_ALLOW_THROTTLE_SPEED, MIN_ALLOW_THROTTLE_SPEED*2], [max_accel, clipped_accel_coast])
       max_accel = min(max_accel, coast_limit)
 
-  target_accel = np.clip(v_cruise - v_ego, A_CRUISE_MIN, max_accel)
+  target_accel = np.clip(v_cruise - v_ego, min_accel, max_accel)
   j_cruise = np.interp(v_ego, A_CRUISE_MAX_BP, J_CRUISE_VALS)
   target_accel = float(np.clip(target_accel, a_cruise_prev - j_cruise * dt, a_cruise_prev + j_cruise * dt))
 
@@ -103,6 +103,7 @@ class LongitudinalPlanner:
     self.allow_throttle = True
     self.accel_boost = AccelBoost()
     self.speed_limit = SpeedLimitEstimator()
+    self.ahead = AheadSlowdown()
 
     self._is_preap = (CP.brand == "tesla" and CP.carFingerprint == "TESLA_MODEL_S_PREAP"
                       and CP.openpilotLongitudinalControl and not CP.pcmCruise)
@@ -142,7 +143,7 @@ class LongitudinalPlanner:
 
     v_ego = sm['carState'].vEgo
     v_cruise_kph = min(sm['carState'].vCruise, V_CRUISE_MAX)
-    v_cruise = v_cruise_kph * CV.KPH_TO_MS
+    v_cruise = min(v_cruise_kph * CV.KPH_TO_MS, self.ahead.cap(v_ego))
     if sm['controlsState'].forceDecel:
       v_cruise = 0.0
 
@@ -227,7 +228,7 @@ class LongitudinalPlanner:
 
     self.a_cruise = get_cruise_accel(use_e2e, v_cruise, v_ego,
                                      self.a_cruise, steer_angle_without_offset, self.CP, self.dt,
-                                     accel_coast, self.allow_throttle)
+                                     accel_coast, self.allow_throttle, AHEAD_ACCEL_MIN if self.ahead.limit else A_CRUISE_MIN)
     if experimental and not use_e2e and self.launch_frames == 0:
       self.a_cruise = min(self.a_cruise, EXP_HOLD_ACCEL_MAX)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
@@ -274,5 +275,6 @@ class LongitudinalPlanner:
     longitudinalPlan.speedLimitSource = self.speed_limit.source
     longitudinalPlan.speedLimitCamera = float(self.speed_limit.camera)
     longitudinalPlan.speedLimitCameraId = self.speed_limit.camera_id
+    longitudinalPlan.speedLimitAhead = float(self.ahead.limit)
 
     pm.send('longitudinalPlan', plan_send)

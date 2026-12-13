@@ -98,3 +98,15 @@ def test_non_vdas_modes_keep_model_throttle_suppression(
   # NAP only forces allow_throttle for the pedal (VDAS) mode; others keep the model's coast cue.
   # (v0.11.2 applies it inside get_cruise_accel, so the old < -0.5 output check no longer maps.)
   assert not planner.allow_throttle
+
+
+def test_yellow_sign_slows_the_car_below_the_set_speed():
+  planner = LongitudinalPlanner(make_preap_params(), init_v=22.35)
+  inputs = make_planner_inputs(v_ego=22.35, v_cruise=22.35, pitch=0.0, throttle_probability=1.0)
+  inputs["carState"].signCruise = True
+  planner.update(inputs)
+  assert planner.output_a_target > -0.05
+  for k in range(100):  # 5 s, over 100 m
+    planner.ahead.update(15.65 * (k > 0), int(k > 0), 0, inputs["selfdriveState"].personality, inputs["carState"], 0, "", 0.0, "")
+    planner.update(inputs)
+  assert -0.81 < planner.output_a_target < -0.5

@@ -19,6 +19,9 @@ struct SpeedSign @0x81c2f05a394cf4af {
   paused @4 :Bool;             # thermal status not ok or modeld dropping frames: not reading
   modelExecutionTime @5 :Float32;
   detections @6 :List(Detection);
+  aheadLimit @7 :Float32;      # m/s of the last accepted yellow "speed limit ahead" diamond this drive, 0 = none yet
+  aheadId @8 :UInt32;          # +1 per accepted diamond
+  aheadDetections @9 :List(Detection);  # the white panels inside the diamonds; signProb is P(diamond)
 
   struct Detection {
     x0 @0 :Float32;            # full-frame pixels

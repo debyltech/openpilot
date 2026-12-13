@@ -19,11 +19,9 @@ from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer
 from openpilot.selfdrive.ui.mici.onroad.cabin_camera_dialog import BaseCabinCameraDialog
 
 # The exact consent drivers agree to, one line per card. Never write "anonymous": a crop can catch a plate.
-SHARE_SIGNS_TEXT = ("Sign reading learns from cropped pictures of road signs.\n" +
-                    "To use it, you agree to share them with de Byl Technologies LLC.\n" +
+SHARE_SIGNS_TEXT = ("To read signs, share cropped pictures of them with de Byl Technologies LLC.\n" +
                     "We don't send your location, route or identity.\n" +
-                    "Pictures are checked by software, not people, never sold,\n" +
-                    "and deleted after training, within 30 days at most.")
+                    "Checked by software, not people. Never sold. Deleted within 30 days.")
 
 
 class CabinCameraSetupDialog(BaseCabinCameraDialog):

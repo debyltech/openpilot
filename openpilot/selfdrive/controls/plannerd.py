@@ -30,12 +30,14 @@ def main():
       longitudinal_planner.update(sm)
       md = sm['mapdOut'] if sm.alive['mapdOut'] and sm['mapdOut'].tileLoaded else None
       ss = sm['speedSign']  # the held sign: a missed message must not drop it
+      road = (md.wayRef, md.wayName) if md else ('', '')
+      yaw_rate = sm['carState'].vEgo * sm['controlsState'].curvature
       longitudinal_planner.speed_limit.update(md.speedLimit if md else 0.0, md.nextSpeedLimit if md else 0.0,
                                               md.nextSpeedLimitDistance if md else 0.0,
                                               md.highwayClass if md else 0, sm['modelV2'].laneLineProbs, sm['carState'].vEgo,
-                                              ss.speedLimit, ss.signId,
-                                              md.wayRef if md else '',
-                                              sm['carState'].vEgo * sm['controlsState'].curvature, md.wayName if md else '')
+                                              ss.speedLimit, ss.signId, road[0], yaw_rate, road[1])
+      longitudinal_planner.ahead.update(ss.aheadLimit, ss.aheadId, ss.signId, sm['selfdriveState'].personality, sm['carState'],
+                                        md.highwayClass if md else 0, road[0], yaw_rate, road[1])
       longitudinal_planner.publish(sm, pm)
 
       ldw.update(sm.frame, sm['modelV2'], sm['carState'], sm['carControl'])

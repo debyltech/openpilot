@@ -3,6 +3,7 @@
 longitudinalPlan.speedLimit comes from OSM (mapd) or an assumed 30 mph on minor roads (selfdrive/controls/lib/
 speed_limit.py). Those are "maybe" values and show greyed, never red. Only a camera-read sign (not built yet) shows
 white with the overspeed tint. Display only: nothing here feeds the planner.
+While cruise slows for a yellow "speed limit ahead" sign, its number shows below on a yellow diamond.
 Sign shapes after sunnypilot's selfdrive/ui/sunnypilot/onroad/speed_limit.py (MIT).
 """
 import pyray as rl
@@ -21,9 +22,11 @@ OVERSPEED_MIN = {False: 5, True: 8}  # mph, km/h
 SIGN_W, SIGN_H = 66, 84  # MUTCD (imperial)
 RING_R = 40  # Vienna (metric)
 INSET_X, INSET_Y = 14, 12
+AHEAD_R, AHEAD_GAP = 42, 8  # the yellow diamond: half its height, and its gap below the sign
 
 RED = rl.Color(235, 32, 32, 255)
 GREY_FACE, GREY_INK = rl.Color(150, 150, 150, 255), rl.Color(55, 55, 55, 255)  # a "maybe" limit (OSM or assumed)
+YELLOW = rl.Color(255, 205, 0, 255)
 
 
 def overspeed(speed: float, limit: float, is_metric: bool) -> bool:
@@ -35,6 +38,7 @@ class SpeedLimitSign(Widget):
   def __init__(self):
     super().__init__()
     self._limit = 0  # display units, rounded
+    self._ahead = 0  # display units, 0 = cruise isn't slowing for a yellow sign
     self._camera = False
     self._speed = 0.0
     self._visible = False
@@ -48,12 +52,16 @@ class SpeedLimitSign(Widget):
     cs = sm['carState']
     lp = sm['longitudinalPlan']
     self._limit = round(lp.speedLimit * conv) if sm.alive['longitudinalPlan'] else 0
+    self._ahead = round(lp.speedLimitAhead * conv) if sm.alive['longitudinalPlan'] else 0
     self._camera = lp.speedLimitSource == Source.camera
     v_ego = cs.vEgoCluster if cs.vEgoCluster != 0.0 else cs.vEgo
     self._speed = max(0.0, v_ego * conv)
     self._visible = ui_state.speed_limit_sign and self._limit > 0
 
   def _render(self, rect: rl.Rectangle) -> None:
+    if self._ahead:
+      size = RING_R * 2 if ui_state.is_metric else SIGN_H
+      self._draw_ahead(rl.Vector2(rect.x + rect.width - INSET_X - SIGN_W / 2, rect.y + INSET_Y + size + AHEAD_GAP + AHEAD_R))
     alpha = self._alpha.update(1.0 if self._visible else 0.0)
     if alpha < 1e-2:
       return
@@ -84,3 +92,8 @@ class SpeedLimitSign(Widget):
     rl.draw_ring(c, RING_R * 0.78, RING_R, 0, 360, 36, rl.color_alpha(RED, alpha))
     color = rl.color_alpha(RED if over else rl.BLACK if self._camera else GREY_INK, alpha)
     self._text(self._font_bold, str(self._limit), 36 if self._limit < 100 else 28, c.x, c.y, color)
+
+  def _draw_ahead(self, c: rl.Vector2) -> None:
+    rl.draw_poly(c, 4, AHEAD_R, 0, rl.BLACK)
+    rl.draw_poly(c, 4, AHEAD_R - 3, 0, YELLOW)
+    self._text(self._font_bold, str(self._ahead), 34 if self._ahead < 100 else 26, c.x, c.y, rl.BLACK)

@@ -1266,6 +1266,7 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   speedLimitSource @44 :SpeedLimitSource;
   speedLimitCamera @45 :Float32;    # NAP: the camera's held sign (m/s) with no adoption delay, 0 after a road change
   speedLimitCameraId @46 :UInt32;   # NAP: speedSign.signId of that sign (+1 per accepted sign)
+  speedLimitAhead @47 :Float32;     # NAP: the yellow sign's limit (m/s) cruise is slowing down for, 0 = not slowing
 
   enum SpeedLimitSource {
     unknown @0;

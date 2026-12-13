@@ -48,6 +48,14 @@ def sign_target(limit: float, personality) -> float:
   return (mph + offsets[0 if personality == log.LongitudinalPersonality.aggressive else 1]) * CV.MPH_TO_MS
 
 
+# Slowing down before a lower limit, announced by a yellow "speed limit ahead" diamond (W3-5). On our roads the white sign
+# stood 131 to 458 m behind it; the diamond doesn't say, so the distance is assumed (Bastian, 2026-12-13).
+AHEAD_ACCEL, AHEAD_ACCEL_MIN = 0.6, -0.8  # m/s^2: the curve's steady slowing, and the most cruise may ask for while on it
+AHEAD_LAG = 1.5  # s of travel kept free for easing in; without it the car arrives 1 to 1.6 mph fast
+AHEAD_NEAR, AHEAD_FAR = 130., 250.  # m to the white sign: for a drop of 10 mph or less from under 60 mph, and for the rest
+AHEAD_MIN_LIMIT = 24.5 * CV.MPH_TO_MS  # lower ones are school zones, which only apply at times
+
+
 class SpeedLimitEstimator:
   def __init__(self):
     self.limit = 0.0  # m/s, 0 = none
@@ -111,3 +119,35 @@ class SpeedLimitEstimator:
     else:
       self._candidate, self._candidate_time = None, 0.0
       self.source = target[1]
+
+
+class AheadSlowdown:
+  """Caps the cruise speed from a yellow "speed limit ahead" sign until the white sign sets it. Only in sign mode with pedal
+  cruise on; the set speed itself doesn't change. The lower speed holds if the white sign is never read: a diamond always
+  has one. Ends at a white sign, a road change, gas, stalk up or cruise off, and the same diamond can't start it again."""
+  def __init__(self):
+    self.limit = 0.0  # m/s, the limit being slowed down for; 0 = not slowing
+    self._target = self._left = self._v_cruise = 0.0
+    self._id = self._sign_id = None
+    self._road = SpeedLimitEstimator()  # holds the diamond as its camera sign, for the road-change test
+
+  def update(self, limit: float, ahead_id: int, sign_id: int, personality, cs, highway_class, road: str, yaw_rate: float, road_name: str) -> None:
+    """limit, ahead_id: speedSign's last diamond (m/s) and its id. sign_id: the last white sign's id. cs: carState."""
+    v_cruise = cs.vCruise * CV.KPH_TO_MS
+    self._road.update(0.0, 0.0, 0.0, highway_class, [], cs.vEgo, limit, ahead_id, road, yaw_rate, road_name)
+    self._left = max(0.0, self._left - cs.vEgo * DT_MDL)
+    if self._id is not None and ahead_id != self._id and limit > AHEAD_MIN_LIMIT:
+      self.limit, self._target = limit, sign_target(limit, personality)
+      near = v_cruise - self._target < 10.5 * CV.MPH_TO_MS and v_cruise < 60 * CV.MPH_TO_MS
+      self._left = AHEAD_NEAR if near else AHEAD_FAR
+    elif sign_id != self._sign_id or v_cruise > self._v_cruise + 0.1:
+      self.limit = 0.0
+    if not self._road.camera or not cs.signCruise or cs.gasPressed or v_cruise <= self._target:
+      self.limit = 0.0
+    self._id, self._sign_id, self._v_cruise = ahead_id, sign_id, v_cruise
+
+  def cap(self, v_ego: float) -> float:
+    """The highest cruise speed now (m/s)."""
+    if not self.limit:
+      return np.inf
+    return float(np.sqrt(self._target ** 2 + 2 * AHEAD_ACCEL * max(0.0, self._left - AHEAD_LAG * v_ego)))

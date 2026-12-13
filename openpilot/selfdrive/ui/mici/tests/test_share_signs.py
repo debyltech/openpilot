@@ -8,9 +8,8 @@ from openpilot.selfdrive.ui.mici.layouts.settings import toggles
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 
-CONSENT = ("Sign reading learns from cropped pictures of road signs. To use it, you agree to share them with de Byl Technologies LLC. " +
-           "We don't send your location, route or identity. Pictures are checked by software, not people, never sold, and deleted after " +
-           "training, within 30 days at most.")
+CONSENT = ("To read signs, share cropped pictures of them with de Byl Technologies LLC. We don't send your location, route or identity. " +
+           "Checked by software, not people. Never sold. Deleted within 30 days.")
 
 
 class TestShareSigns(OpenpilotTestCase):

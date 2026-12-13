@@ -1,8 +1,14 @@
+from types import SimpleNamespace as NS
+
 import numpy as np
 
+from openpilot.cereal import log
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
-from openpilot.selfdrive.controls.lib.speed_limit import SpeedLimitEstimator, Source, HighwayClass
+from openpilot.selfdrive.controls.lib.longitudinal_planner import A_CRUISE_MIN, get_cruise_accel
+from openpilot.selfdrive.controls.lib.speed_limit import AHEAD_ACCEL_MIN, AheadSlowdown, HighwayClass, Source, SpeedLimitEstimator
+
+Personality = log.LongitudinalPersonality
 
 MARKED = [0.1, 0.97, 0.97, 0.1]
 UNMARKED = [0.0, 0.1, 0.1, 0.0]
@@ -151,3 +157,78 @@ def test_sign_target_offsets_by_personality():
   for sign, want in table.items():
     got = tuple(round(sign_target(sign * CV.MPH_TO_MS, p) * CV.MS_TO_MPH, 3) for p in (P.relaxed, P.standard, P.aggressive))
     assert got == want, (sign, got)
+
+
+# *** slowing down before a lower limit ***
+
+class Cruise:
+  """A car on pedal cruise in sign mode, 50 set on a 50 road, with the planner's own cruise target."""
+  def __init__(self, set_mph=50, sign_cruise=True):
+    self.ahead = AheadSlowdown()
+    self.cs = NS(vEgo=set_mph * MPH, vCruise=set_mph * CV.MPH_TO_KPH, signCruise=sign_cruise, gasPressed=False)
+    self.ahead_mph, self.ahead_id, self.sign_id, self.road, self.yaw = 0, 0, 1, 'NH 103', 0.0
+    self.a, self.accels = 0.0, []
+    self.go(5)
+
+  def diamond(self, mph):
+    self.ahead_mph, self.ahead_id = mph, self.ahead_id + 1
+    return self
+
+  def go(self, metres):
+    CP, x = NS(steerRatio=15.75, wheelbase=2.959), 0.0
+    while x < metres:
+      self.ahead.update(self.ahead_mph * MPH, self.ahead_id, self.sign_id, Personality.relaxed, self.cs, HighwayClass.secondary, self.road, self.yaw, '')
+      v_cruise = min(self.cs.vCruise * CV.KPH_TO_MS, self.ahead.cap(self.cs.vEgo))
+      self.a = get_cruise_accel(False, v_cruise, self.cs.vEgo, self.a, 0.0, CP, DT_MDL, 0.0, True,
+                                AHEAD_ACCEL_MIN if self.ahead.limit else A_CRUISE_MIN)
+      self.accels.append(self.a)
+      self.cs.vEgo += self.a * DT_MDL
+      x += self.cs.vEgo * DT_MDL
+    return round(self.cs.vEgo / MPH, 1)
+
+
+def test_slows_gently_to_the_new_limit_by_the_white_sign():
+  # distances from our drives: (set, limit ahead, m to the white sign)
+  for set_mph, mph, metres in ((50, 40, 138), (50, 40, 168), (50, 35, 373), (55, 35, 287), (55, 35, 434), (65, 55, 372)):
+    c = Cruise(set_mph)
+    assert mph - 0.5 <= c.diamond(mph).go(metres) <= mph + 1.5, (set_mph, mph, metres)
+    assert min(c.accels) >= AHEAD_ACCEL_MIN
+    assert max(abs(np.diff(c.accels))) <= 1.6 * DT_MDL + 1e-6
+
+
+def test_lower_speed_holds_until_the_white_sign():
+  c = Cruise().diamond(35)
+  assert abs(c.go(2000) - 35) < 0.5
+  c.sign_id += 1  # the white sign: it sets the cruise speed itself
+  c.go(5)
+  assert c.ahead.limit == 0
+
+
+def test_driver_or_road_ends_it_and_the_same_diamond_does_not_return():
+  def gas(c): c.cs.gasPressed = True
+  def stalk_up(c): c.cs.vCruise += CV.MPH_TO_KPH
+  def cruise_off(c): c.cs.signCruise = False
+  def junction(c): c.cs.vEgo, c.yaw, c.road = 10 * MPH, 0.5, 'Oak St'
+  for act in (gas, stalk_up, cruise_off, junction):
+    c = Cruise().diamond(35)
+    c.go(50)
+    assert c.ahead.limit > 0
+    act(c)
+    c.go(20)
+    assert c.ahead.limit == 0, act.__name__
+    c.cs.gasPressed, c.cs.signCruise, c.yaw = False, True, 0.0
+    c.go(100)
+    assert c.ahead.limit == 0, act.__name__
+
+
+def test_diamonds_that_do_not_slow_the_car():
+  assert Cruise(sign_cruise=False).diamond(35).go(200) == 50  # sign mode or pedal cruise off
+  assert Cruise().diamond(55).go(200) == 50  # not lower than the set speed
+  assert Cruise().diamond(20).go(200) == 50  # a school zone
+
+
+def test_restarted_planner_ignores_an_old_diamond():
+  c = Cruise.__new__(Cruise)
+  c.ahead, c.cs = AheadSlowdown(), NS(vEgo=50 * MPH, vCruise=50 * CV.MPH_TO_KPH, signCruise=True, gasPressed=False)
+  c.ahead_mph, c.ahead_id, c.sign_id, c.road, c.yaw, c.a, c.accels = 35, 4, 1, 'NH 103', 0.0, 0.0, []
+  assert c.go(200) == 50
