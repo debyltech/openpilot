@@ -82,7 +82,8 @@ class Controls:
   def read_nap_params(self):
     """NAP settings from the driving menu, re-read every second so a change applies on the road."""
     self.hold_blinker = self.params.get_bool("NAPLaneChangeBlinker")
-    self.sign_mode = (self.params.get("NAPSpeedLimits", return_default=True) or 0) == 2  # camera speed signs: a double pull follows them
+    # camera speed signs: a double pull follows them. Sign reading needs the driver's OK to share the pictures (unset = off)
+    self.sign_mode = (self.params.get("NAPSpeedLimits", return_default=True) or 0) == 2 and self.params.get_bool("NAPShareSigns")
 
   def update(self):
     self.sm.update(15)

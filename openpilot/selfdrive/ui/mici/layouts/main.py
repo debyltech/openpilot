@@ -5,7 +5,7 @@ from openpilot.selfdrive.ui.mici.layouts.settings.settings import SettingsLayout
 from openpilot.selfdrive.ui.mici.layouts.offroad_alerts import MiciOffroadAlerts
 from openpilot.selfdrive.ui.mici.onroad.augmented_road_view import AugmentedRoadView
 from openpilot.selfdrive.ui.ui_state import device, ui_state
-from openpilot.selfdrive.ui.mici.layouts.onboarding import OnboardingWindow
+from openpilot.selfdrive.ui.mici.layouts.onboarding import OnboardingWindow, ShareSignsPage
 from openpilot.selfdrive.ui.body.layouts.onroad import BodyLayout
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.scroller import Scroller
@@ -61,8 +61,18 @@ class MiciMainLayout(Scroller):
     if not self._onboarding_window.completed:
       gui_app.push_widget(self._onboarding_window)
 
+    self._share_signs_page = ShareSignsPage()
+    self._ask_share_signs()
+
     # initialize correct onroad layout
     self._on_body_changed()
+
+  def _ask_share_signs(self):
+    """Already set up but never answered about sign pictures: show only that page. Unlike onboarding, a drive pops it."""
+    if (self._onboarding_window.completed and ui_state.params.get("NAPShareSigns") is None and
+        not isinstance(gui_app.get_active_widget(), ShareSignsPage) and  # settings can have its own open
+        not (ui_state.nap_wizard_open or ui_state.params.get_bool("NAPScriptRunning"))):
+      gui_app.push_widget(self._share_signs_page)
 
   @property
   def _onroad_layout(self) -> Widget:
@@ -117,7 +127,9 @@ class MiciMainLayout(Scroller):
       if ui_state.started:
         self._onroad_time_delay = rl.get_time()
       else:
+        self._onroad_time_delay = None  # off again within the delay: that pop would take the question away
         self._scroll_to(self._home_layout)
+        self._ask_share_signs()
 
     # FIXME: these two pops can interrupt user interacting in the settings
     CS = ui_state.sm["carState"]
@@ -141,7 +153,7 @@ class MiciMainLayout(Scroller):
       # Don't pop if at standstill
       if not ui_state.sm["carState"].standstill:
         gui_app.pop_widgets_to(self, lambda: self._scroll_to(self._onroad_layout))
-    else:
+    elif not gui_app.widget_in_stack(self._share_signs_page):  # the question waits for whoever wakes the screen
       # Screen turns off on timeout offroad, so pop immediately without animation
       gui_app.pop_widgets_to(self, instant=True)
       self._scroll_to(self._home_layout)

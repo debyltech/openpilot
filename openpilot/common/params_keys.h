@@ -161,6 +161,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"NAPPedalCanBus", {PERSISTENT, INT, "2"}},
     {"NAPGasOverride", {PERSISTENT, INT, "0"}},
     {"NAPCoopSteerMode", {PERSISTENT, INT, "0"}},
+    {"NAPDeleteSigns", {PERSISTENT, BOOL}},  // the driver asked to delete their shared sign pictures; signuploadd clears it
     {"NAPLaneChangeBlinker", {PERSISTENT, BOOL, "0"}},
     {"NAPPedalEnabled", {PERSISTENT, BOOL}},
     {"NAPPedalProfile", {PERSISTENT, INT, "4"}},
@@ -176,6 +177,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"NAPRadarUpsideDown", {PERSISTENT, BOOL}},
     {"NAPRadarVinReadStatus", {CLEAR_ON_MANAGER_START, STRING}},
     {"NAPScriptRunning", {CLEAR_ON_MANAGER_START, BOOL}},
+    {"NAPShareSigns", {PERSISTENT, BOOL}},  // no default: unset means the driver hasn't been asked, so off
     {"NAPSpeedLimits", {PERSISTENT, INT, "2"}},  // 0 off, 1 show the sign, 2 also cruise on it (double pull)
     // mapd's own settings (github.com/pfeiferj/openpilot-mapd); mapd reads and writes it
     {"MapdSettings", {PERSISTENT, JSON}},

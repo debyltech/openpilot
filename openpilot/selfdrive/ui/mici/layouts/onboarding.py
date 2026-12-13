@@ -14,9 +14,16 @@ from openpilot.system.ui.widgets.label import gui_label
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.common.version import terms_version, training_version
 from openpilot.selfdrive.ui.ui_state import ui_state, device
-from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationCircleButton
+from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationCircleButton, SettingDescriptionDialog
 from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer
 from openpilot.selfdrive.ui.mici.onroad.cabin_camera_dialog import BaseCabinCameraDialog
+
+# The exact consent drivers agree to, one line per card. Never write "anonymous": a crop can catch a plate.
+SHARE_SIGNS_TEXT = ("Sign reading learns from cropped pictures of road signs.\n" +
+                    "To use it, you agree to share them with de Byl Technologies LLC.\n" +
+                    "We don't send your location, route or identity.\n" +
+                    "Pictures are checked by software, not people, never sold,\n" +
+                    "and deleted after training, within 30 days at most.")
 
 
 class CabinCameraSetupDialog(BaseCabinCameraDialog):
@@ -302,6 +309,25 @@ class TermsPage(Scroller):
     super()._render(_)
 
 
+class ShareSignsPage(SettingDescriptionDialog):
+  """Asks for NAPShareSigns. Swiped away or popped by a drive, the stored answer stays as it was. While that is unset,
+  sign reading is off and MiciMainLayout asks again at the next start or when the car parks."""
+  def __init__(self, continue_callback: Callable[[], None] | None = None):
+    super().__init__("speed limit signs", SHARE_SIGNS_TEXT)
+
+    def answer(share: bool):
+      ui_state.params.put_bool("NAPShareSigns", share, block=True)
+      (continue_callback or self.dismiss)()
+
+    self._share_button = BigPillButton("share and use sign reading")
+    self._share_button.set_click_callback(lambda: answer(True))
+    self._decline_button = BigPillButton("no thanks, map limits only")
+    self._decline_button.set_click_callback(lambda: answer(False))
+    for button in (self._share_button, self._decline_button):
+      button._label.set_font_size(42)  # at 48 "only" gets cut off
+      self._scroller.add_widget(button)
+
+
 class OnboardingWindow(Widget):
   def __init__(self, completed_callback: Callable[[], None]):
     super().__init__()
@@ -314,6 +340,7 @@ class OnboardingWindow(Widget):
     # Windows
     self._terms = TermsPage(on_accept=self._on_terms_accepted, on_decline=self._on_uninstall)
     self._terms.set_enabled(lambda: self.enabled)  # for nav stack
+    self._share_signs = ShareSignsPage(continue_callback=lambda: gui_app.push_widget(self._training_guide))
     self._training_guide = TrainingGuide(completed_callback=self._on_completed_training)
     self._training_guide.set_enabled(lambda: self.enabled)  # for nav stack
 
@@ -341,7 +368,7 @@ class OnboardingWindow(Widget):
 
   def _on_terms_accepted(self):
     ui_state.params.put("HasAcceptedTerms", terms_version, block=True)
-    gui_app.push_widget(self._training_guide)
+    gui_app.push_widget(self._share_signs if ui_state.params.get("NAPShareSigns") is None else self._training_guide)
 
   def _on_completed_training(self):
     ui_state.params.put("CompletedTrainingVersion", training_version, block=True)

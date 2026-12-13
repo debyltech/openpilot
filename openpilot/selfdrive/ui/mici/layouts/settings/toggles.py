@@ -1,8 +1,10 @@
 from openpilot.cereal import log
 
 from openpilot.system.ui.widgets.scroller import NavScroller
-from openpilot.selfdrive.ui.mici.widgets.button import BigParamControl, BigMultiParamToggle
+from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigParamControl, BigMultiParamToggle, BigToggle
 from openpilot.selfdrive.ui.mici.widgets.big_multi_value_param import BigMultiValueParamToggle
+from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationDialog
+from openpilot.selfdrive.ui.mici.layouts.onboarding import SHARE_SIGNS_TEXT, ShareSignsPage
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.selfdrive.ui.layouts.settings.common import restart_needed_callback
 from openpilot.selfdrive.ui.ui_state import ui_state
@@ -33,8 +35,24 @@ class TogglesLayoutMici(NavScroller):
     # off: no sign, mapd/speedsignd stopped. show: the road's limit top-right (camera sign, else OSM or an assumed 30,
     # greyed; a camera sign turns red when well over it). cruise: also a double pull sets the camera sign plus the
     # personality offset and follows new signs (SIGN in green). Applies within a second, also while driving.
+    # The camera only reads signs with "share sign pictures" on: without it "cruise" acts like "show", with map limits only.
     speed_limits = BigMultiValueParamToggle("speed limits", "NAPSpeedLimits", values=[0, 1, 2],
                                             labels=["off", "show", "cruise"], default_value=2)
+
+    def on_share_signs(checked: bool):
+      if checked:
+        gui_app.push_widget(ShareSignsPage())  # consent first: only its share button turns this on
+      else:
+        ui_state.params.put_bool("NAPShareSigns", False, block=True)
+    self._share_signs = BigToggle("share sign pictures", toggle_callback=on_share_signs,
+                                  description=SHARE_SIGNS_TEXT + "\n" +
+                                              "Off: the camera stops reading signs and cruise no longer follows them.\n" +
+                                              "Map limits stay. Pictures waiting in the car are deleted.")
+    trash_icon = gui_app.texture("icons_mici/settings/network/new/trash.png", 54, 64)
+    delete_signs = BigButton("delete my pictures", "", trash_icon,
+                             description="Deletes the pictures you shared from our server, when the car is online.")
+    delete_signs.set_click_callback(lambda: gui_app.push_widget(BigConfirmationDialog(
+      "slide to\ndelete my\npictures", trash_icon, lambda: ui_state.params.put_bool("NAPDeleteSigns", True, block=True), red=True)))
     # Follow gap per NAPFollowDistance 1/2/4 = 0.90/1.05/1.45 s (long_mpc.NAP_T_FOLLOW); another stored value resets to 4. The planner
     # applies a change once the selection has held for 4 s, so cycling through values while driving doesn't jerk the car.
     follow_gap = BigMultiValueParamToggle("follow gap", NAPParamKeys.FOLLOW_DISTANCE, values=[1, 2, 4],
@@ -67,6 +85,8 @@ class TogglesLayoutMici(NavScroller):
     self._scroller.add_widgets([
       self._experimental_btn,
       speed_limits,
+      self._share_signs,
+      delete_signs,
       follow_gap,
       self._personality_toggle,
       braking_strength,
@@ -91,6 +111,7 @@ class TogglesLayoutMici(NavScroller):
       ("OpenpilotEnabledToggle", enable_openpilot),
     )
 
+    self._share_signs.set_enabled(lambda: not ui_state.started)
     enable_openpilot.set_enabled(lambda: not ui_state.engaged)
     record_front.set_enabled(False if ui_state.params.get_bool("RecordFrontLock") else (lambda: not ui_state.engaged))
     record_mic.set_enabled(lambda: not ui_state.engaged)
@@ -103,6 +124,8 @@ class TogglesLayoutMici(NavScroller):
 
   def _update_state(self):
     super()._update_state()
+    # Read live: the consent page (opened here or by the main layout on top of this menu) answers while this menu stays open.
+    self._share_signs.set_checked(ui_state.params.get_bool("NAPShareSigns"))
 
     if ui_state.sm.updated["selfdriveState"]:
       personality = PERSONALITY_TO_INT[ui_state.sm["selfdriveState"].personality]

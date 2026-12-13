@@ -26,6 +26,7 @@ def setup_state():
   params = Params()
   params.put("HasAcceptedTerms", terms_version, block=True)
   params.put("CompletedTrainingVersion", training_version, block=True)
+  params.put_bool("NAPShareSigns", False, block=True)
   params.put("DongleId", "test123456789", block=True)
   # Combined description for layouts that still use it (BIG home, settings/software)
   params.put("UpdaterCurrentDescription", "0.10.1 / test-branch / abc1234 / Nov 30", block=True)

@@ -66,7 +66,7 @@ def speed_limit_sign(started: bool, params: Params, CP: car.CarParams) -> bool:
   return speed_limits(params) > 0
 
 def speed_sign_camera(started: bool, params: Params, CP: car.CarParams) -> bool:
-  return started and speed_limits(params) > 0
+  return started and speed_limits(params) > 0 and params.get_bool("NAPShareSigns")
 
 def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return not started
@@ -102,6 +102,8 @@ procs = [
   NativeProcess("mapd", "openpilot/third_party/mapd", ["env", "USE_MSGQ_PREFIX=true", "./mapd"], speed_limit_sign,
                 enabled=COMMA_HARDWARE),
   PythonProcess("speedsignd", "openpilot.selfdrive.speedsign.speedsignd", speed_sign_camera, enabled=COMMA_HARDWARE),
+  # with sharing off too: it deletes the waiting pictures and carries out NAPDeleteSigns
+  PythonProcess("signuploadd", "openpilot.selfdrive.speedsign.signuploadd", only_offroad, enabled=COMMA_HARDWARE),
   PythonProcess("dmonitoringmodeld", "openpilot.selfdrive.modeld.dmonitoringmodeld", driverview, enabled=(WEBCAM or not PC)),
 
   PythonProcess("sensord", "openpilot.system.sensord.sensord", only_onroad, enabled=not PC),
