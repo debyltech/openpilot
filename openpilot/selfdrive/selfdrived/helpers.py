@@ -17,17 +17,24 @@ MIN_LATERAL_ENGAGE_BUFFER = int(1 / DT_CTRL)
 class DynamicExperimental:
   """The "dynamic experimental" toggle (ExperimentalMode, on by default) means "experimental at city speeds": the model drives gas and brakes below 35 mph
   (lights, stop signs, turns) and plain cruise with lead following above 38 mph, where the model's random slowdowns
-  only cost attention (Bastian, 2026-12-11). The 3 mph gap keeps it from flapping at a steady 35-38."""
+  only cost attention (Bastian, 2026-12-11). The 3 mph gap keeps it from flapping at a steady 35-38.
+  With the blinker on it's 40 and 45: the off-ramps. 40/45 all the time eased too often on 40 mph roads (12-drive replay, 2026-12-12).
+  A blinker that cancels partway down the ramp keeps 40/45 until the model stops slowing, so cruise doesn't speed up mid-ramp."""
   ON_BELOW = 35 * CV.MPH_TO_MS
   OFF_ABOVE = 38 * CV.MPH_TO_MS
+  SIGNAL_ON_BELOW = 40 * CV.MPH_TO_MS
+  SIGNAL_OFF_ABOVE = 45 * CV.MPH_TO_MS
+  SLOWING = -0.3  # m/s^2, the model's own request
 
   def __init__(self):
     self.active = True
+    self.signal = False
 
-  def update(self, v_ego: float) -> bool:
-    if v_ego < self.ON_BELOW:
+  def update(self, v_ego: float, blinker: bool, model_accel: float) -> bool:
+    self.signal = blinker or (self.signal and model_accel < self.SLOWING)
+    if v_ego < (self.SIGNAL_ON_BELOW if self.signal else self.ON_BELOW):
       self.active = True
-    elif v_ego > self.OFF_ABOVE:
+    elif v_ego > (self.SIGNAL_OFF_ABOVE if self.signal else self.OFF_ABOVE):
       self.active = False
     return self.active
 

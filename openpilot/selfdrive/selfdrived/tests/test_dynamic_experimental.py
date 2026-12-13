@@ -2,7 +2,24 @@ from opendbc.car.common.conversions import Conversions as CV
 from openpilot.selfdrive.selfdrived.helpers import DynamicExperimental
 
 
-def test_experimental_only_at_city_speeds_with_hysteresis():
+def _run(*steps):
   dyn = DynamicExperimental()
-  for mph, active in ((0, True), (30, True), (37, True), (39, False), (45, False), (36, False), (34, True), (37, True)):
-    assert dyn.update(mph * CV.MPH_TO_MS) is active, mph
+  return [dyn.update(mph * CV.MPH_TO_MS, blinker, accel) for mph, blinker, accel in steps]
+
+
+def test_experimental_only_at_city_speeds_with_hysteresis():
+  for accel in (0.0, -1.0):  # without a blinker the model's own slowing changes nothing
+    assert _run(*((mph, False, accel) for mph in (0, 30, 37, 39, 45, 36, 34, 37))) == [True, True, True, False, False, False, True, True]
+
+
+def test_the_blinker_raises_the_switch_to_40_45():
+  assert _run(*((mph, True, 0.0) for mph in (60, 41, 39, 44, 46, 41))) == [False, False, True, True, False, False]
+
+
+def test_a_lane_change_hands_back_to_cruise_once_and_stays_there():
+  assert _run((60, False, 0), (39, True, 0), (41, True, 0), (41, False, 0), (39, False, -1), (41, False, -1)) == [False, True, True, False, False, False]
+
+
+def test_a_blinker_cancelling_on_a_ramp_keeps_the_model_until_it_stops_slowing():
+  assert _run((60, False, -1), (39, True, -1), (39, False, -1), (38.5, False, -0.5), (38.5, False, 0), (38.5, False, -1)) == \
+    [False, True, True, True, False, False]
