@@ -327,13 +327,13 @@ class HudRenderer(Widget):
       max_color,
     )
 
-    # NAP follow distance (settings 2..4) as the stock distance bars, 1-3 lit, right of MAX on its baseline, so it
+    # NAP follow distance (settings 1, 2, 4) as the stock distance bars, 1-3 lit, right of MAX on its baseline, so it
     # stays in the box clear of the wheel icon; shown with the box, so "always show max speed" keeps it up. Like
     # the stock indicator, the last lit bar goes green for a moment once a change takes effect (after the 4 s settle).
     if self.follow_distance:
       center_x = x + 25 + measure_text_cached(self._font_semi_bold, max_text, FONT_SIZES.max_speed).x + 10 + FOLLOW_BARS[-1][0][0] / 2
       baseline = y + FONT_SIZES.set_speed - 7 + 4 + FONT_SIZES.max_speed * 0.8
-      lit = self.follow_distance - 1
+      lit = min(self.follow_distance, 3)
       highlight = rl.get_time() - self._follow_distance_changed_time < SET_SPEED_PERSISTENCE
       for i, ((white, green), (_, _, dy)) in enumerate(zip(self._txt_follow_bars, FOLLOW_BARS, strict=True)):
         green_bar = highlight and i == lit - 1
