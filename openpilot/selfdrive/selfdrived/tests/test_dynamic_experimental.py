@@ -4,7 +4,7 @@ from openpilot.selfdrive.selfdrived.helpers import DynamicExperimental
 
 def _run(*steps):
   dyn = DynamicExperimental()
-  return [dyn.update(mph * CV.MPH_TO_MS, blinker, accel) for mph, blinker, accel in steps]
+  return [dyn.update(mph * CV.MPH_TO_MS, blinker, accel, (plan[0] if plan else mph) * CV.MPH_TO_MS) for mph, blinker, accel, *plan in steps]
 
 
 def test_experimental_only_at_city_speeds_with_hysteresis():
@@ -25,9 +25,11 @@ def test_a_blinker_cancelling_on_a_ramp_keeps_the_model_until_it_stops_slowing()
     [False, True, True, True, False, False]
 
 
-def test_firm_braking_hands_over_below_50_until_it_ends():
-  firm = DynamicExperimental.FIRM_FRAMES
-  out = _run((60, False, 0), *[(48, False, -0.6)] * firm, (44, False, -0.4), (44, False, -0.2), (44, False, -0.4))
-  assert out == [False] * firm + [True, True, False, False]
-  assert not any(_run((60, False, 0), *[(48, False, -0.6)] * (firm - 1), (48, False, 0)))  # too short
-  assert not any(_run((60, False, 0), *[(52, False, -1.0)] * firm))  # too fast
+def test_the_model_takes_over_below_50_while_it_slows_for_something():
+  n = DynamicExperimental.STOP_FRAMES
+  for slowing in ((48, False, -0.2, 34), (48, False, -0.6)):  # its plan drops 14 mph; it brakes firmly
+    assert _run((60, False, 0), *[slowing] * n) == [False] * n + [True]
+    assert not any(_run((60, False, 0), *[slowing] * (n - 1), (48, False, 0)))  # too short
+    assert not any(_run((60, False, 0), *[(52, *slowing[1:3], 30)] * n))  # too fast
+  # it stays until the plan is flat again and the braking is over, then cruise is back at once above 38 mph
+  assert _run((60, False, 0), *[(48, False, -0.2, 34)] * n, (44, False, 0, 37), (44, False, -0.4), (44, False, 0, 40))[-3:] == [True, True, False]
