@@ -228,7 +228,8 @@ class LongitudinalPlanner:
 
     self.a_cruise = get_cruise_accel(use_e2e, v_cruise, v_ego,
                                      self.a_cruise, steer_angle_without_offset, self.CP, self.dt,
-                                     accel_coast, self.allow_throttle, self.ahead.accel_min(v_ego) if self.ahead.limit else A_CRUISE_MIN)
+                                     accel_coast, self.allow_throttle,
+                                     self.ahead.accel_min(v_ego) if self.ahead.limit and not sm['controlsState'].forceDecel else A_CRUISE_MIN)
     if experimental and not use_e2e and self.launch_frames == 0:
       self.a_cruise = min(self.a_cruise, EXP_HOLD_ACCEL_MAX)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)

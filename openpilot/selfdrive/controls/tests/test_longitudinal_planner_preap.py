@@ -4,7 +4,7 @@ import pytest
 from openpilot.cereal import log, messaging
 from opendbc.car.structs import car
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.longitudinal_planner import LongitudinalPlanner
+from openpilot.selfdrive.controls.lib.longitudinal_planner import A_CRUISE_MIN, LongitudinalPlanner
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
 
@@ -110,3 +110,14 @@ def test_yellow_sign_slows_the_car_below_the_set_speed():
     planner.ahead.update(15.65 * (k > 0), int(k > 0), 0, inputs["selfdriveState"].personality, inputs["carState"], 0, "", 0.0, "")
     planner.update(inputs)
   assert -0.81 < planner.output_a_target < -0.5
+
+
+def test_forced_slowing_works_while_holding_a_yellow_signs_speed():
+  # the driver doesn't respond: at the new speed the sign's own slowing has faded out and must not hold this back
+  planner = LongitudinalPlanner(make_preap_params(), init_v=17.0)
+  planner.ahead.limit = planner.ahead._target = 17.0
+  inputs = make_planner_inputs(v_ego=17.0, v_cruise=25.0, pitch=0.0, throttle_probability=1.0)
+  inputs["controlsState"].forceDecel = True
+  for _ in range(60):
+    planner.update(inputs)
+  assert planner.a_cruise == pytest.approx(A_CRUISE_MIN)
