@@ -19,20 +19,26 @@ class DynamicExperimental:
   (lights, stop signs, turns) and plain cruise with lead following above 38 mph, where the model's random slowdowns
   only cost attention (Bastian, 2026-12-11). The 3 mph gap keeps it from flapping at a steady 35-38.
   With the blinker on it's 40 and 45: the off-ramps. 40/45 all the time eased too often on 40 mph roads (12-drive replay, 2026-12-12).
-  A blinker that cancels partway down the ramp keeps 40/45 until the model stops slowing, so cruise doesn't speed up mid-ramp."""
+  A blinker that cancels partway down the ramp keeps 40/45 until the model stops slowing, so cruise doesn't speed up mid-ramp.
+  Below 50 mph the model also takes over while it brakes firmly: a red light at 40 (Bastian, 2026-12-13). In the 12-drive replay that
+  caught 12 real slowdowns with 6 s of slowing that wasn't needed; the model below 48 all the time caught 13 with 145 s."""
   ON_BELOW = 35 * CV.MPH_TO_MS
   OFF_ABOVE = 38 * CV.MPH_TO_MS
   SIGNAL_ON_BELOW = 40 * CV.MPH_TO_MS
   SIGNAL_OFF_ABOVE = 45 * CV.MPH_TO_MS
   SLOWING = -0.3  # m/s^2, the model's own request
+  FIRM, FIRM_FRAMES, FIRM_BELOW = -0.5, int(0.3 / DT_CTRL), 50 * CV.MPH_TO_MS
 
   def __init__(self):
     self.active = True
-    self.signal = False
+    self.signal = self.firm = False
+    self.firm_frames = 0
 
   def update(self, v_ego: float, blinker: bool, model_accel: float) -> bool:
     self.signal = blinker or (self.signal and model_accel < self.SLOWING)
-    if v_ego < (self.SIGNAL_ON_BELOW if self.signal else self.ON_BELOW):
+    self.firm_frames = self.firm_frames + 1 if model_accel < self.FIRM else 0
+    self.firm = (self.firm and model_accel < self.SLOWING) or (self.firm_frames >= self.FIRM_FRAMES and v_ego < self.FIRM_BELOW)
+    if self.firm or v_ego < (self.SIGNAL_ON_BELOW if self.signal else self.ON_BELOW):
       self.active = True
     elif v_ego > (self.SIGNAL_OFF_ABOVE if self.signal else self.OFF_ABOVE):
       self.active = False

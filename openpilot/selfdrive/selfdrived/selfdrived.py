@@ -630,7 +630,7 @@ class SelfdriveD:
     ss.active = self.active
     ss.state = self.state_machine.state
     ss.engageable = not self.events.contains(ET.NO_ENTRY)
-    # the toggle, below 35 mph (40 with the blinker on)
+    # the toggle, below 35 mph (40 with the blinker on), or below 50 while the model brakes firmly
     city = self.dynamic_experimental.update(CS.vEgo, CS.leftBlinker != CS.rightBlinker, self.sm['modelV2'].action.desiredAcceleration)
     ss.experimentalMode = self.experimental_mode and city
     ss.personality = self.personality

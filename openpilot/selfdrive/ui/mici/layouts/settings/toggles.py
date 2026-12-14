@@ -29,6 +29,7 @@ class TogglesLayoutMici(NavScroller):
                                                    "it stops for red lights and stop signs.\n" +
                                                    "Above 38 mph it's normal cruise again: set speed and the car ahead.\n" +
                                                    "With the blinker on it helps a bit sooner: below 40, up to 45.\n" +
+                                                   "Below 50 it also steps in to brake firmly, like for a red light.\n" +
                                                    "These are alpha features. Expect mistakes.\n" +
                                                    "The path turns colored while the model is in charge.")
 
