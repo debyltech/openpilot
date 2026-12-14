@@ -165,7 +165,7 @@ class Cruise:
   """A car on pedal cruise in sign mode, 50 set on a 50 road, with the planner's own cruise target."""
   def __init__(self, set_mph=50, sign_cruise=True):
     self.ahead = AheadSlowdown()
-    self.cs = NS(vEgo=set_mph * MPH, vCruise=set_mph * CV.MPH_TO_KPH, signCruise=sign_cruise, gasPressed=False)
+    self.cs = NS(vEgo=set_mph * MPH, aEgo=0.0, vCruise=set_mph * CV.MPH_TO_KPH, signCruise=sign_cruise, gasPressed=False)
     self.ahead_mph, self.ahead_id, self.sign_id, self.road, self.yaw = 0, 0, 1, 'NH 103', 0.0
     self.a, self.accels = 0.0, []
     self.go(5)
@@ -180,20 +180,30 @@ class Cruise:
       self.ahead.update(self.ahead_mph * MPH, self.ahead_id, self.sign_id, Personality.relaxed, self.cs, HighwayClass.secondary, self.road, self.yaw, '')
       v_cruise = min(self.cs.vCruise * CV.KPH_TO_MS, self.ahead.cap(self.cs.vEgo))
       self.a = get_cruise_accel(False, v_cruise, self.cs.vEgo, self.a, 0.0, CP, DT_MDL, 0.0, True,
-                                AHEAD_ACCEL_MIN if self.ahead.limit else A_CRUISE_MIN)
+                                self.ahead.accel_min(self.cs.vEgo) if self.ahead.limit else A_CRUISE_MIN)
       self.accels.append(self.a)
+      self.cs.aEgo = self.a
       self.cs.vEgo += self.a * DT_MDL
       x += self.cs.vEgo * DT_MDL
     return round(self.cs.vEgo / MPH, 1)
 
 
 def test_slows_gently_to_the_new_limit_by_the_white_sign():
-  # distances from our drives: (set, limit ahead, m to the white sign)
-  for set_mph, mph, metres in ((50, 40, 138), (50, 40, 168), (50, 35, 373), (55, 35, 287), (55, 35, 434), (65, 55, 372)):
+  # distances from our drives: (set, limit ahead, m to the white sign, mph it may still be over there: the short ones don't
+  # leave room for gentle slowing)
+  for set_mph, mph, metres, over in ((50, 40, 138, 3), (50, 40, 168, 1.5), (50, 35, 373, 0.5), (55, 35, 287, 4), (55, 35, 434, 0.5), (65, 55, 372, 0.5)):
     c = Cruise(set_mph)
-    assert mph - 0.5 <= c.diamond(mph).go(metres) <= mph + 1.5, (set_mph, mph, metres)
+    assert mph - 0.5 <= c.diamond(mph).go(metres) <= mph + over, (set_mph, mph, metres)
     assert min(c.accels) >= AHEAD_ACCEL_MIN
-    assert max(abs(np.diff(c.accels))) <= 1.6 * DT_MDL + 1e-6
+    second = round(1 / DT_MDL)
+    assert max(abs(a - b) for a, b in zip(c.accels, c.accels[second:], strict=False)) <= 0.3  # m/s^2 in a second: eased in and out
+
+
+def test_slowing_already_carries_on():
+  c = Cruise(55)
+  c.a = c.cs.aEgo = -0.5  # behind a car, say
+  c.diamond(35).go(30)
+  assert max(c.accels[-20:]) < -0.45
 
 
 def test_lower_speed_holds_until_the_white_sign():
@@ -229,6 +239,6 @@ def test_diamonds_that_do_not_slow_the_car():
 
 def test_restarted_planner_ignores_an_old_diamond():
   c = Cruise.__new__(Cruise)
-  c.ahead, c.cs = AheadSlowdown(), NS(vEgo=50 * MPH, vCruise=50 * CV.MPH_TO_KPH, signCruise=True, gasPressed=False)
+  c.ahead, c.cs = AheadSlowdown(), NS(vEgo=50 * MPH, aEgo=0.0, vCruise=50 * CV.MPH_TO_KPH, signCruise=True, gasPressed=False)
   c.ahead_mph, c.ahead_id, c.sign_id, c.road, c.yaw, c.a, c.accels = 35, 4, 1, 'NH 103', 0.0, 0.0, []
   assert c.go(200) == 50

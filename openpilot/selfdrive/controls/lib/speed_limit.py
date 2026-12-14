@@ -50,7 +50,9 @@ def sign_target(limit: float, personality) -> float:
 
 # Slowing down before a lower limit, announced by a yellow "speed limit ahead" diamond (W3-5). On our roads the white sign
 # stood 131 to 458 m behind it; the diamond doesn't say, so the distance is assumed (Bastian, 2026-12-13).
-AHEAD_ACCEL, AHEAD_ACCEL_MIN = 0.6, -0.8  # m/s^2: the curve's steady slowing, and the most cruise may ask for while on it
+# 20 % gentler than at first, building up and fading out instead of a flat pull: it felt too abrupt (Bastian, 2026-12-14).
+AHEAD_ACCEL, AHEAD_ACCEL_MIN = 0.48, -0.64  # m/s^2: the curve's steady slowing, and the most cruise may ask for while on it
+AHEAD_JERK_IN, AHEAD_JERK_OUT = 0.25, 0.15  # m/s^3: full slowing after 2.5 s, let go over the last 3 mph
 AHEAD_LAG = 1.5  # s of travel kept free for easing in; without it the car arrives 1 to 1.6 mph fast
 AHEAD_NEAR, AHEAD_FAR = 130., 250.  # m to the white sign: for a drop of 10 mph or less from under 60 mph, and for the rest
 AHEAD_MIN_LIMIT = 24.5 * CV.MPH_TO_MS  # lower ones are school zones, which only apply at times
@@ -127,7 +129,7 @@ class AheadSlowdown:
   has one. Ends at a white sign, a road change, gas, stalk up or cruise off, and the same diamond can't start it again."""
   def __init__(self):
     self.limit = 0.0  # m/s, the limit being slowed down for; 0 = not slowing
-    self._target = self._left = self._v_cruise = 0.0
+    self._target = self._left = self._v_cruise = self._ease = 0.0
     self._id = self._sign_id = None
     self._road = SpeedLimitEstimator()  # holds the diamond as its camera sign, for the road-change test
 
@@ -136,10 +138,12 @@ class AheadSlowdown:
     v_cruise = cs.vCruise * CV.KPH_TO_MS
     self._road.update(0.0, 0.0, 0.0, highway_class, [], cs.vEgo, limit, ahead_id, road, yaw_rate, road_name)
     self._left = max(0.0, self._left - cs.vEgo * DT_MDL)
+    self._ease += AHEAD_JERK_IN * DT_MDL
     if self._id is not None and ahead_id != self._id and limit > AHEAD_MIN_LIMIT:
       self.limit, self._target = limit, sign_target(limit, personality)
       near = v_cruise - self._target < 10.5 * CV.MPH_TO_MS and v_cruise < 60 * CV.MPH_TO_MS
       self._left = AHEAD_NEAR if near else AHEAD_FAR
+      self._ease = max(0.0, -cs.aEgo)  # already slowing: carry on from there
     elif sign_id != self._sign_id or v_cruise > self._v_cruise + 0.1:
       self.limit = 0.0
     if not self._road.camera or not cs.signCruise or cs.gasPressed or v_cruise <= self._target:
@@ -151,3 +155,7 @@ class AheadSlowdown:
     if not self.limit:
       return np.inf
     return float(np.sqrt(self._target ** 2 + 2 * AHEAD_ACCEL * max(0.0, self._left - AHEAD_LAG * v_ego)))
+
+  def accel_min(self, v_ego: float) -> float:
+    """The most slowing cruise may ask for now (m/s^2, negative), eased in and out."""
+    return -min(-AHEAD_ACCEL_MIN, self._ease, float(np.sqrt(2 * AHEAD_JERK_OUT * max(0.0, v_ego - self._target))))
