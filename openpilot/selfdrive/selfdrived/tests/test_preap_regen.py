@@ -103,7 +103,7 @@ def _chime(prev, *, lat=False, long_on=False):
   return update_preap_chimes(lat_engaged=lat, long_engaged=long_on, prev=prev)
 
 
-# Complete (prev_lat, prev_long) × (lat, long) table. Gas override is a hold of
+# Complete (prev_lat, prev_long) x (lat, long) table. Gas override is a hold of
 # enableLongControl, so it is the (T,T)→(T,T) row, not a disengage edge.
 CHIME_EDGES = [
   # prev_lat, prev_long, lat, long, lat_eng, lat_dis, long_eng, long_dis, note

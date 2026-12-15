@@ -286,7 +286,7 @@ def test_build_pedal_command_packs_protocol_bytes():
   expected = TeslaCANPreAP.pedal_checksum(GAS_COMMAND_ID, dat[:5] + b"\x00")
   assert dat[5] == expected
 
-  addr0, dat0, bus0 = build_pedal_command(0.0, enable=0, bus=0, can=can)
+  _addr0, dat0, bus0 = build_pedal_command(0.0, enable=0, bus=0, can=can)
   assert bus0 == 0
   assert dat0[4] & 0x80 == 0
   assert dat0[0] == 0 and dat0[1] == 0
@@ -432,7 +432,7 @@ def test_watchdog_protocol_survives_past_five_seconds_then_fails_closed():
   assert all(w[1] == 0 and w[2] == 0 for w in heartbeats)
 
   clock["t"] += 5.1
-  with pytest.raises(TransportError, match="watchdog heartbeat lost|unexpected SILENT"):
+  with pytest.raises(TransportError, match=r"watchdog heartbeat lost|unexpected SILENT"):
     session.require_calibration_health(SAFETY_TESLA_PREAP, CALIBRATION_PARAM_BUS2)
 
 

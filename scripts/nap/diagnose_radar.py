@@ -267,9 +267,9 @@ def panda_health_check():
         while time.monotonic() - sniff_start < 3.0:
             for msg in panda.can_recv():
                 if len(msg) == 4:
-                    addr, _, dat, src = msg
+                    addr, _, _dat, src = msg
                 elif len(msg) == 3:
-                    addr, dat, src = msg
+                    addr, _dat, src = msg
                 else:
                     continue
                 if src == RADAR_BUS:

@@ -576,7 +576,7 @@ class RadarMonitorDialog(Widget):
 
     mode = "2.5–14.5 m" if self._align_only else "All tracks"
     mode_color = health_color("LIVE") if self._align_only else MUTED
-    mw, mh = chip_size(mode, body)
+    mw, _mh = chip_size(mode, body)
     mode_x = rect.x + rect.width - pad - mw
     mode_y = rect.y + 20
     draw_chip(mode_x, mode_y, mode, mode_color, body,
