@@ -1,10 +1,10 @@
-import pyray as rl
+import raylib_nb as rl
 
 from openpilot.common.params import Params
 from openpilot.common.test import OpenpilotTestCase
 from openpilot.common.version import terms_version, training_version
 from openpilot.selfdrive.ui.mici.layouts import main, onboarding
-from openpilot.selfdrive.ui.mici.layouts.settings import toggles
+from openpilot.selfdrive.ui.mici.layouts.settings import driving
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 
@@ -114,7 +114,7 @@ class TestShareSigns(OpenpilotTestCase):
     assert not layout._share_signs_page.is_dismissing
 
   def open_settings(self):
-    gui_app.push_widget(menu := toggles.TogglesLayoutMici())
+    gui_app.push_widget(menu := driving.DrivingLayoutMici())
     menu._update_state()
     return menu, {item.text: item for item in menu._scroller.items}
 
