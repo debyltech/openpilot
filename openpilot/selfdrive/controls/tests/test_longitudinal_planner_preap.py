@@ -4,6 +4,7 @@ import pytest
 from openpilot.cereal import log, messaging
 from opendbc.car.structs import car
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
+from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalPlanSource
 from openpilot.selfdrive.controls.lib.longitudinal_planner import A_FORCE_DECEL_MIN, LongitudinalPlanner
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
@@ -78,3 +79,22 @@ def test_forced_slowing_works_while_holding_a_yellow_signs_speed():
   for _ in range(60):
     planner.update(inputs)
   assert planner.a_cruise == pytest.approx(A_FORCE_DECEL_MIN)  # 1.0: forced slowing has its own, firmer floor
+
+
+def test_a_lowered_set_speed_and_a_yellow_sign_bind_the_model():
+  # 1.0's model votes always; the lowest target wins, so a sign-lowered set speed or a yellow sign still slows the car
+  planner = LongitudinalPlanner(make_preap_params(), init_v=25.0)
+  inputs = make_planner_inputs(v_ego=25.0, v_cruise=22.35, pitch=0.0, throttle_probability=1.0)
+  inputs["modelV2"].action.desiredAcceleration = 1.0
+  for _ in range(40):
+    planner.update(inputs)
+  assert planner.mpc.source == LongitudinalPlanSource.cruise and planner.output_a_target == pytest.approx(-0.5)
+
+  planner = LongitudinalPlanner(make_preap_params(), init_v=22.35)
+  inputs = make_planner_inputs(v_ego=22.35, v_cruise=22.35, pitch=0.0, throttle_probability=1.0)
+  inputs["modelV2"].action.desiredAcceleration = 1.0
+  inputs["carState"].signCruise = True
+  for k in range(100):
+    planner.ahead.update(15.65 * (k > 0), int(k > 0), 0, inputs["selfdriveState"].personality, inputs["carState"], 0, "", 0.0, "")
+    planner.update(inputs)
+  assert planner.mpc.source == LongitudinalPlanSource.cruise and planner.output_a_target < -0.5

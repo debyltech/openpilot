@@ -1110,7 +1110,7 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.HIGH, VisualAlert.none, AudibleAlert.preAlert, .2),
   },
 
-  # The plan intends to stop (e.g. experimental mode at a red light); regen alone can't stop or hold.
+  # The plan intends to stop (e.g. the model at a red light); regen alone can't stop or hold.
   EventName.pedalPlannedStop: {
     ET.WARNING: Alert(
       "Brake",

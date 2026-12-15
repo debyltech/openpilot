@@ -27,6 +27,26 @@ CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 # the settings while driving doesn't jerk the car between gaps. The param is read once a second,
 # so a change lands 4-5 s after the last tap.
 NAP_FOLLOW_SETTLE_FRAMES = int(4.0 / DT_MDL)
+# Follow hold (pre-AP): behind a steady lead the model sat at 0 m/s^2 with a 1.8-2.3 s gap against a 1.05 s setting, and as
+# the lowest target it kept the follow MPC from building accel (76 of 128 gas presses on routes 72-77 were behind leads).
+# With a sure, non-braking lead that isn't already much closer than the follow distance, the MPC owns the gap.
+FOLLOW_HOLD_PROB = 0.9
+FOLLOW_HOLD_LEAD_ACCEL = -1.0  # m/s^2; a braking lead gives the model its vote back
+FOLLOW_HOLD_MIN_GAP = 0.8  # x the follow time gap; closer (a cut-in) and the model votes again
+FOLLOW_HOLD_MODEL_ACCEL = -0.5  # m/s^2; the model braking now keeps its vote
+# Behind a lead the model's 10 s plan sits 0.6-1.6 m/s under v_ego as it keeps its long gap (routes 72/77); a bigger dip
+# is the road (a stop, a turn), not the lead.
+FOLLOW_HOLD_PLAN_DROP = 2.0  # m/s
+FOLLOW_HOLD_FRAMES = int(1.0 / DT_MDL)  # the lead must hold steady this long
+# Co-op launch (pre-AP): regen can't hold a stop, so lifting off the brake at a standstill is the driver's go. The model
+# often keeps shouldStop with ~0 accel there (2 of 3 launches on 2026-11-28 sat until a gas tap), so for the launch it
+# gets no vote; the follow MPC still handles anything ahead. The model takes back over at 15 mph or after 10 s.
+LAUNCH_START_SPEED = 1.0  # m/s
+LAUNCH_HANDOFF_SPEED = 6.7  # m/s
+# Rolling and the model no longer holding the stop: it gets its vote back (2026-11-29 it eased for a turn at 11 mph
+# while the launch kept 1.4 m/s^2 until the driver cancelled at 15 mph).
+LAUNCH_MOVING_SPEED = 2.0  # m/s
+LAUNCH_MAX_FRAMES = int(10.0 / DT_MDL)
 
 
 def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, a_min=A_CRUISE_MIN):
@@ -56,6 +76,10 @@ class LongitudinalPlanner:
     self.active_nap_follow_dist = None
     self.t_follow = get_T_FOLLOW()
     self._frame = 0
+    self.launch_frames = 0
+    self.follow_hold_frames = 0
+    self._coop_paused_prev = False
+    self._used_e2e = True
 
     self.v_desired_filter = FirstOrderFilter(init_v, 2.0, self.dt)
     self.a_cruise = init_a
@@ -136,20 +160,52 @@ class LongitudinalPlanner:
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
+    use_e2e = self._update_e2e_gates(sm, v_ego, output_a_target_e2e, output_should_stop_e2e, curve_offset)
+    if self._used_e2e and not use_e2e:
+      # cruise winds up to ACCEL_MAX behind the model; take over from where the plan is, not from there
+      self.a_cruise = min(self.a_cruise, a_prev)
+    self._used_e2e = use_e2e
+
     self.a_cruise = get_cruise_accel(v_cruise, self.v_desired_filter.x, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
     output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
-                  (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop),
-                  (output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e)]
+                  (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
+    if use_e2e:
+      candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))
 
     output_a_target, self.mpc.source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)
     self.output_a_target = np.clip(output_a_target, ACCEL_MIN, ACCEL_MAX)
 
     self.v_desired_filter.x = self.v_desired_filter.x + self.dt * (self.output_a_target + a_prev) / 2.0
+
+  def _update_e2e_gates(self, sm, v_ego, a_e2e, should_stop_e2e, curve_offset):
+    """Pre-AP: whether the model (e2e) votes this frame; it sits out a co-op launch and a follow hold."""
+    if not self._is_preap:
+      return True
+    cs = sm['carState']
+    coop_paused = cs.coopBrakePaused
+    if self._coop_paused_prev and not coop_paused and cs.enableLongControl and v_ego < LAUNCH_START_SPEED:
+      self.launch_frames = LAUNCH_MAX_FRAMES
+    elif (coop_paused or not cs.enableLongControl or v_ego > LAUNCH_HANDOFF_SPEED or
+          (v_ego > LAUNCH_MOVING_SPEED and not should_stop_e2e)):
+      self.launch_frames = 0
+    else:
+      self.launch_frames = max(0, self.launch_frames - 1)
+    self._coop_paused_prev = coop_paused
+
+    lead = sm['radarState'].leadOne
+    model_v = sm['modelV2'].velocity.x
+    steady_lead = (lead.present and lead.modelProb >= FOLLOW_HOLD_PROB and lead.aLeadK > FOLLOW_HOLD_LEAD_ACCEL
+                   and lead.dRel > FOLLOW_HOLD_MIN_GAP * self.t_follow * v_ego)
+    # a curve ahead (CurveSpeed) is the road, not the lead: the model keeps its vote, as AccelBoost backs off there
+    model_cruising = (not should_stop_e2e and a_e2e > FOLLOW_HOLD_MODEL_ACCEL and curve_offset == 0.0
+                      and len(model_v) > 0 and min(model_v) >= v_ego - FOLLOW_HOLD_PLAN_DROP)
+    self.follow_hold_frames = self.follow_hold_frames + 1 if steady_lead and model_cruising else 0
+    return self.launch_frames == 0 and self.follow_hold_frames < FOLLOW_HOLD_FRAMES
 
   def publish(self, sm, pm):
     plan_send = messaging.new_message('longitudinalPlan')
