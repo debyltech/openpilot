@@ -19,7 +19,9 @@ from openpilot.selfdrive.ui.mici.onroad.driver_state import DriverStateRenderer
 from openpilot.selfdrive.ui.mici.onroad.cabin_camera_dialog import BaseCabinCameraDialog
 
 # The exact consent drivers agree to, one line per card. Never write "anonymous": a crop can catch a plate.
-SHARE_SIGNS_TEXT = ("To read signs, share cropped pictures of them with de Byl Technologies LLC.\n" +
+# 1.0's description dialog spills an overlong line onto a stray card, so the first sentence is split by hand.
+SHARE_SIGNS_TEXT = ("To read signs, share cropped pictures of them\n" +
+                    "with de Byl Technologies LLC.\n" +
                     "We don't send your location, route or identity.\n" +
                     "Checked by software, not people. Never sold. Deleted within 30 days.")
 
@@ -275,7 +277,8 @@ class TrainingGuideEngage(NavScroller):
       GreyBigButton("", "Pull the cruise stalk twice to engage openpilot.",
                     gui_app.texture("icons_mici/offroad_alerts/green_wheel.png", 64, 64)),
       GreyBigButton("", "While engaged, you can override the accelerator and steering at any time."),
-      GreyBigButton("", "The brake hands speed back to you; steering stays on. Push the cruise stalk away to turn openpilot off."),
+      GreyBigButton("", "The brake hands speed back to you. Steering stays on."),
+      GreyBigButton("", "Push the cruise stalk away to turn openpilot off."),
       GreyBigButton("", "See your car's manual for info and limits that may apply."),
       GreyBigButton("read more about openpilot limitations", "swipe for QR code",
                     gui_app.texture("icons_mici/setup/small_slider/slider_arrow.png", 64, 56, flip_x=True)),
@@ -295,7 +298,8 @@ class TrainingGuideLaneChange(NavScroller):
       GreyBigButton("changing\nlanes", "scroll to continue",
                     gui_app.texture("icons_mici/onroad/turn_signal_left.png", 69, 64, flip_x=True)),
       GreyBigButton("", "openpilot can perform assisted lane changes."),
-      GreyBigButton("", "Above 20 mph (32 km/h), tap the turn signal stalk, then nudge the wheel within 7 seconds. Tap again for one more lane."),
+      GreyBigButton("", "Above 20 mph (32 km/h), tap the turn signal stalk, then nudge the wheel within 7 seconds."),
+      GreyBigButton("", "Tap again for one more lane. Tap the other way to cancel."),
       GreyBigButton("", "Check the lane is clear. Once started, openpilot won't stop for other cars.",
                     gui_app.texture("icons_mici/onroad/blind_spot_left.png", 64, 64)),
       continue_button,
