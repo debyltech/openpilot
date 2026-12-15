@@ -38,6 +38,9 @@ FOLLOW_HOLD_MODEL_ACCEL = -0.5  # m/s^2; the model braking now keeps its vote
 # is the road (a stop, a turn), not the lead.
 FOLLOW_HOLD_PLAN_DROP = 2.0  # m/s
 FOLLOW_HOLD_FRAMES = int(1.0 / DT_MDL)  # the lead must hold steady this long
+# Holding only closes the gap the model leaves: gently. Uncapped, cruise pushed 1.0-1.9 m/s^2 up 10-16% grades while the
+# model eased for the crest (2026-11-29, pedal DI 35); on replay cf--6 it asked 1.44 at 25 mph behind a lead pulling away.
+FOLLOW_HOLD_ACCEL_MAX = 0.5  # m/s^2, on the cruise candidate only; the follow MPC is not capped
 # Co-op launch (pre-AP): regen can't hold a stop, so lifting off the brake at a standstill is the driver's go. The model
 # often keeps shouldStop with ~0 accel there (2 of 3 launches on 2026-11-28 sat until a gas tap), so for the launch it
 # gets no vote; the follow MPC still handles anything ahead. The model takes back over at 15 mph or after 10 s.
@@ -167,6 +170,8 @@ class LongitudinalPlanner:
     self._used_e2e = use_e2e
 
     self.a_cruise = get_cruise_accel(v_cruise, self.v_desired_filter.x, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
+    if self.follow_hold_frames >= FOLLOW_HOLD_FRAMES:
+      self.a_cruise = min(self.a_cruise, FOLLOW_HOLD_ACCEL_MAX)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
     output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)

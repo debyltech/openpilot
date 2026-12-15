@@ -4,7 +4,7 @@ import pytest
 from openpilot.cereal import log
 
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalPlanSource
-from openpilot.selfdrive.controls.lib.longitudinal_planner import FOLLOW_HOLD_FRAMES, LongitudinalPlanner
+from openpilot.selfdrive.controls.lib.longitudinal_planner import FOLLOW_HOLD_ACCEL_MAX, FOLLOW_HOLD_FRAMES, LongitudinalPlanner
 from openpilot.selfdrive.controls.tests.test_tesla_preap_following import _make_planner_inputs, _make_preap_params
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
@@ -117,6 +117,14 @@ def test_behind_a_steady_lead_the_follow_controller_closes_the_gap(v_ego):
   targets = [_run(planner, sm, 1)[1] for _ in range(200)]
   assert planner.mpc.source == LongitudinalPlanSource.lead0 and targets[-1] > 0.1  # the model asked 0
   assert np.diff(targets).max() < 0.1  # no surge when the model steps aside
+
+
+def test_holding_cruises_gently_behind_a_lead_pulling_away():
+  planner, sm = _behind_a_lead(gap_s=3.0)
+  sm['radarState'].leadOne.vLead = sm['radarState'].leadOne.vLeadK = V_EGO + 5  # the follow MPC would ask for a lot
+  sm['modelV2'].action.desiredAcceleration = 0.6
+  targets = [_run(planner, sm, 1)[1] for _ in range(FOLLOW_HOLD_FRAMES + 60)]
+  assert planner.mpc.source == LongitudinalPlanSource.cruise and max(targets[FOLLOW_HOLD_FRAMES:]) <= FOLLOW_HOLD_ACCEL_MAX + 1e-6
 
 
 @pytest.mark.parametrize("model", [{"desiredAcceleration": -0.6}, {"shouldStop": True}])
