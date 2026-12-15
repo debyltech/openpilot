@@ -183,10 +183,10 @@ class DeviceLayoutMici(NavScroller):
                                    description_icon=gui_app.texture("icons_mici/settings/device/cameras.png", 64, 64),
                                    toggle_callback=restart_needed_callback, description="Upload cabin camera data to help improve driver monitoring.")
     record_front.set_enabled(False if ui_state.params.get_bool("RecordFrontLock") else (lambda: not ui_state.engaged))
-    record_mic = BigParamControl("record & upload mic audio", "RecordAudio", description_icon=gui_app.texture("icons_mici/microphone.png", 64, 64),
+    record_mic = BigParamControl("record mic audio", "RecordAudio", description_icon=gui_app.texture("icons_mici/microphone.png", 64, 64),
                                  toggle_callback=restart_needed_callback,
                                  description="Record microphone audio while driving.\n" +
-                                             "Audio is included in dashcam videos in comma connect.")
+                                             "It stays on the device: never uploaded.")  # NAP: not in qcamera.ts; athenad refuses rlogs
     record_mic.set_enabled(lambda: not ui_state.engaged)
     self._param_toggles = (("RecordFront", record_front), ("RecordAudio", record_mic))
 

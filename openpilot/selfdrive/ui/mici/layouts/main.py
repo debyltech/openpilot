@@ -59,7 +59,8 @@ class MiciMainLayout(Scroller):
     gui_app.push_widget(self)
 
     # Start onboarding if terms or training not completed, make sure to push after self
-    self._onboarding_window = OnboardingWindow(lambda: gui_app.pop_widgets_to(self))
+    # NAP: an upgrader who skipped terms and never answered about sign pictures is asked right after the guide
+    self._onboarding_window = OnboardingWindow(lambda: gui_app.pop_widgets_to(self, self._ask_share_signs))
     if not self._onboarding_window.completed:
       gui_app.push_widget(self._onboarding_window)
 

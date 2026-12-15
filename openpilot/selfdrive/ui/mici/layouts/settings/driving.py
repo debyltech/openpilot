@@ -54,20 +54,21 @@ class DrivingLayoutMici(NavScroller):
     # Stronger also prompts BRAKE earlier. Read live by the car controller.
     braking_strength = BigMultiValueParamToggle("braking strength", NAPParamKeys.REGEN_PROFILE, values=[0, 1, 2],
                                                 labels=["gentle", "standard", "firm"], default_value=1)
-    # Pins the onroad MAX box up for the whole drive instead of fading after the set speed settles (and moves the
-    # driver-monitoring icon bottom-right). ui_state re-reads params every 5 s.
+    # Pins the onroad MAX box up for the whole drive instead of fading after the set speed settles. ui_state re-reads
+    # params every 5 s.
     always_show_max_speed = BigParamControl("always show max speed", "NAPAlwaysShowMaxSpeed")
     # on: openpilot keeps the turn signal on through an armed lane change; off: the stalk alone drives it.
     lane_change_blinker = BigParamControl("keep blinker on for lane change", NAPParamKeys.LANE_CHANGE_BLINKER)
     self._initial_cruise_speed = InitialCruiseSpeedButton()
-    self._initial_cruise_speed.set_visible(lambda: ui_state.CP is not None and ui_state.has_longitudinal_control and not ui_state.CP.pcmCruise)
-    ldw_toggle = BigParamControl("lane departure warnings", "IsLdwEnabled",
-                                 description="Warn when you drift across a detected lane line.\n" +
-                                             "Only above 31 mph (50 km/h), with no turn signal.")
+    # pre-AP: card.py's pedal cruise path skips VCruiseHelper, so the initial cruise speed would do nothing there
+    self._initial_cruise_speed.set_visible(lambda: ui_state.CP is not None and ui_state.has_longitudinal_control and not ui_state.CP.pcmCruise and
+                                           ui_state.CP.carFingerprint != "TESLA_MODEL_S_PREAP")
     always_on_dm_toggle = BigParamControl("always-on driver monitor", "AlwaysOnDM", description="Monitor the driver even when openpilot is not engaged.")
     enable_openpilot = BigParamControl("enable openpilot", "OpenpilotEnabledToggle", toggle_callback=restart_needed_callback,
                                        description="Enable to use openpilot driver assistance.\n" +
                                                    "Disable to use your car's stock driver assistance.")
+    # Hidden (params and alert code kept; all off on the car): lane departure warnings (IsLdwEnabled), green light
+    # (GreenLightAlert) and lead departure (LeadDepartAlert) chimes. Pre-AP can't hold a stop yet (no iBooster).
 
     self._scroller.add_widgets([
       speed_limits,
@@ -80,7 +81,6 @@ class DrivingLayoutMici(NavScroller):
       lane_change_blinker,
       self._initial_cruise_speed,
       always_on_dm_toggle,
-      ldw_toggle,
       enable_openpilot,
     ])
 
@@ -88,7 +88,6 @@ class DrivingLayoutMici(NavScroller):
     self._refresh_toggles = (
       ("NAPAlwaysShowMaxSpeed", always_show_max_speed),
       (NAPParamKeys.LANE_CHANGE_BLINKER, lane_change_blinker),
-      ("IsLdwEnabled", ldw_toggle),
       ("AlwaysOnDM", always_on_dm_toggle),
       ("OpenpilotEnabledToggle", enable_openpilot),
     )
