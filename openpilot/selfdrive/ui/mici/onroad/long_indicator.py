@@ -38,6 +38,10 @@ class LongIndicator(Widget):
 
     live = ui_state.started and ui_state.received_since_started('selfdriveState')
     personality = ui_state.sm['selfdriveState'].personality.raw if live else ui_state.personality_param
+    # NAP pre-AP: the bars show our follow gap (NAPFollowDistance 1/2/4 -> 1/2/3 bars); 0 on other cars
+    nap_follow = ui_state.sm['longitudinalPlan'].napFollowDistance if live else 0
+    if nap_follow:
+      personality = min(nap_follow, 3) - 1
     lit_alpha = 0.9 + (0.63 - 0.9) * disengaged
     for i, ((txt, y), f) in enumerate(zip(self._icons, self._lit_filters, strict=True)):
       lit = f.update(self._has_lead if i == 0 else i <= personality + 1)

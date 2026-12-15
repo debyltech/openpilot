@@ -14,9 +14,15 @@ from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.label import UnifiedLabel
 
+AlertSize = log.SelfdriveState.AlertSize
 AlertStatus = log.SelfdriveState.AlertStatus
 
 ALERT_MARGIN = 20
+# NAP: normal small/mid alerts become a card right of the MAX box so the set speed stays visible (e.g. holding the
+# brake at a co-op stop). Critical alerts keep the full-width takeover.
+CARD_INSET = 175  # px: the MAX box is about 162 wide
+CARD_TEXT1_SCALE = 0.7
+CARD_TEXT2_SCALE = 0.85
 ALERT_TITLE_LETTER_SPACING = -0.02
 ALERT_TITLE_MIN_FONT = 64
 
@@ -52,9 +58,14 @@ class AlertLayout(NamedTuple):
   icon: IconLayout | None
 
 
+def is_card(alert: Alert | None) -> bool:
+  return alert is not None and alert.size in (AlertSize.small, AlertSize.mid) and alert.status != AlertStatus.critical
+
+
 class AlertRenderer(Widget):
   def __init__(self, alert_source: Callable[[], Alert | None] | None = None):
     super().__init__()
+    self.card = False  # set per frame by the road view: render as a card beside the MAX box
     self._alert_source = alert_source or (lambda: get_alert(ui_state.sm))
 
     self._alert_text1_label = UnifiedLabel(text="", font_size=ALERT_FONT_BIG, font_weight=FontWeight.DISPLAY, line_height=0.86,
@@ -249,6 +260,8 @@ class AlertRenderer(Widget):
 
     if icon_side is not None:
       font_size -= 10
+    if self.card:
+      font_size = int(font_size * CARD_TEXT1_SCALE)
 
     # keep one-line titles on one line next to the confidence ball
     if '\n' not in alert_text1 and ' ' in alert_text1:
@@ -290,6 +303,8 @@ class AlertRenderer(Widget):
         small_font_size = 36
       else:
         small_font_size = 40
+      if self.card:
+        small_font_size = int(small_font_size * CARD_TEXT2_SCALE)
       text_rect2 = rl.Rectangle(
         alert_layout.text_rect.x,
         last_line_h,

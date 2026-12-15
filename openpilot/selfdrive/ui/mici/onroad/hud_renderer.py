@@ -25,6 +25,7 @@ WHEEL_SIZE = 52
 WHEEL_WHITE = rl.Color(255, 255, 255, 255)
 WHEEL_GREEN = rl.Color(0, 255, 64, 255)
 WHEEL_ORANGE = rl.Color(255, 115, 0, 255)
+SIGN_GREEN = (51, 218, 98)  # NAP: speed-sign cruise in the stock engaged green
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,8 @@ def _text_shadow(font: rl.Font, text: str, size: int, clip: rl.Rectangle) -> np.
   return np.ascontiguousarray(np.rint(255 * shadow), dtype=np.uint8)
 
 
-def _draw_text(font: rl.Font, text: str, pos: rl.Vector2, size: int, alpha: float, clip: rl.Rectangle) -> None:
+def _draw_text(font: rl.Font, text: str, pos: rl.Vector2, size: int, alpha: float, clip: rl.Rectangle,
+               rgb: tuple[int, int, int] = (255, 255, 255)) -> None:
   key = (font.texture.id, text, size)
   if key not in _text_shadows:
     _text_shadows[key] = _text_shadow(font, text, size, clip)
@@ -80,7 +82,7 @@ def _draw_text(font: rl.Font, text: str, pos: rl.Vector2, size: int, alpha: floa
   rl.cpu.target_raylib()
   rl.cpu.blit(shadow, w, h, w, True, rl.Rectangle(0, 0, w, h), rl.Rectangle(pos.x - SHADOW_PAD, pos.y - SHADOW_PAD + SHADOW_OFFSET, w, h),
               rl.Vector2(0, 0), 0.0, rl.Color(0, 0, 0, int(255 * SHADOW_ALPHA * alpha)), True)
-  rl.draw_text_ex(font, text, pos, size, 0, rl.Color(255, 255, 255, int(255 * 0.9 * alpha)))
+  rl.draw_text_ex(font, text, pos, size, 0, rl.Color(*rgb, int(255 * 0.9 * alpha)))
 
 
 class HudRenderer(Widget):
@@ -90,6 +92,7 @@ class HudRenderer(Widget):
     self.is_cruise_set: bool = False
     self.is_cruise_available: bool = True
     self.set_speed: float = SET_SPEED_NA
+    self.sign_cruise = False
     self._set_speed_changed_time: float = 0
     self._personality = ''
     self._show_personality = False
@@ -134,6 +137,10 @@ class HudRenderer(Widget):
     """Set whether to draw the top part of the HUD."""
     self._can_draw_top_icons = can_draw_top_icons
 
+  def set_speed_shown(self) -> bool:
+    # whether the MAX box is (or, pinned by "always show max speed" or sign cruise, would be) up
+    return self.is_cruise_set and self._engaged and (ui_state.always_show_max_speed or self.sign_cruise or self.drawing_top_icons())
+
   def drawing_top_icons(self) -> bool:
     # whether we're drawing any top icons currently
     return bool(self._set_speed_alpha > 1e-2)
@@ -163,6 +170,10 @@ class HudRenderer(Widget):
       self._set_speed_changed_time = 0
     if engaged != self._engaged:
       self._chestnut_fade_time = rl.get_time() if engaged else 0
+    if car_state.signCruise != self.sign_cruise:
+      self._set_speed_changed_time = rl.get_time()
+      self._show_personality = False
+    self.sign_cruise = car_state.signCruise
     self._engaged = engaged
     self.set_speed = set_speed
     self.is_cruise_set = 0 < self.set_speed < SET_SPEED_NA
@@ -236,10 +247,13 @@ class HudRenderer(Widget):
 
   def _draw_set_speed(self, rect: rl.Rectangle) -> None:
     """Draw the MAX speed indicator box."""
-    visible = 0 < rl.get_time() - self._set_speed_changed_time < SET_SPEED_PERSISTENCE and self._can_draw_top_icons
+    recent = 0 < rl.get_time() - self._set_speed_changed_time < SET_SPEED_PERSISTENCE
+    # NAP: "always show max speed" and sign cruise keep the box up for the whole drive
+    pinned = ui_state.always_show_max_speed or self.sign_cruise
+    show_personality = recent and self._show_personality and self._can_draw_top_icons
     engaged = 1 - self._status.weight(UIStatus.DISENGAGED)
-    alpha = self._set_speed_alpha_filter.update(visible and not self._show_personality) * engaged
-    personality_alpha = self._personality_alpha_filter.update(visible and self._show_personality)
+    alpha = self._set_speed_alpha_filter.update((recent or pinned) and self._can_draw_top_icons and not show_personality) * engaged
+    personality_alpha = self._personality_alpha_filter.update(show_personality)
     self._set_speed_alpha = max(alpha, personality_alpha)
 
     if personality_alpha > 1e-2:
@@ -256,8 +270,10 @@ class HudRenderer(Widget):
       set_speed *= KM_TO_MILE
 
     set_speed_text = CRUISE_DISABLED_CHAR if not self.is_cruise_set else str(round(set_speed))
-    _draw_text(self._font_display, set_speed_text, rl.Vector2(x + 13 + 4, y + 3 - 8 - 3 + 4), FONT_SIZES.set_speed, alpha, rect)
-    _draw_text(self._font_semi_bold, tr("MAX"), rl.Vector2(x + 25, y + FONT_SIZES.set_speed - 7 + 4), FONT_SIZES.max_speed, alpha, rect)
+    rgb = SIGN_GREEN if self.sign_cruise else (255, 255, 255)
+    max_text = "SIGN" if self.sign_cruise else tr("MAX")
+    _draw_text(self._font_display, set_speed_text, rl.Vector2(x + 13 + 4, y + 3 - 8 - 3 + 4), FONT_SIZES.set_speed, alpha, rect, rgb)
+    _draw_text(self._font_semi_bold, max_text, rl.Vector2(x + 25, y + FONT_SIZES.set_speed - 7 + 4), FONT_SIZES.max_speed, alpha, rect, rgb)
 
   def _draw_current_speed(self, rect: rl.Rectangle) -> None:
     """Draw the current vehicle speed and unit."""
