@@ -104,6 +104,9 @@ def _make_planner_inputs(speed_mps):
   model.velocity.x = (speed_mps * np.ones_like(ModelConstants.T_IDXS)).tolist()
   model.acceleration.x = np.zeros_like(ModelConstants.T_IDXS).tolist()
   model.meta.disengagePredictions.gasPressProbs = [1.0] * 6
+  for model_lead in model.init('leadsV3', len(ModelConstants.LEAD_T_OFFSETS)):  # 1.0's MPC fuses the model's leads: a steady one
+    model_lead.t = ModelConstants.LEAD_T_IDXS
+    model_lead.a = [0.0] * len(ModelConstants.LEAD_T_IDXS)
 
   return _PlannerInputs({
     "radarState": radar,

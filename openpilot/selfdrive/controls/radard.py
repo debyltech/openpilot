@@ -75,7 +75,7 @@ class Track:
     self.K_K = kalman_params.K
     self.kf = KF1D([[v_lead], [0.0]], self.K_A, self.K_C, self.K_K)
 
-  def update(self, d_rel: float, y_rel: float, v_rel: float, v_lead: float, measured: float,
+  def update(self, d_rel: float, y_rel: float, v_rel: float, v_lead: float, measured: float = True,
              kalman_params: KalmanParams | None = None):
     # relative values, copy
     self.dRel = d_rel   # LONG_DIST
