@@ -20,7 +20,7 @@ import sys
 import subprocess
 import threading
 import queue
-import pyray as rl
+import raylib_nb as rl
 
 # Add openpilot to path
 sys.path.insert(0, '/data/openpilot')

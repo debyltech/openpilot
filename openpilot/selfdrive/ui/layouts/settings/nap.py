@@ -1,6 +1,6 @@
 import os
 import subprocess
-import pyray as rl
+import raylib_nb as rl
 from openpilot.common.params import Params
 from openpilot.common.basedir import BASEDIR
 from openpilot.system.ui.widgets import Widget, DialogResult

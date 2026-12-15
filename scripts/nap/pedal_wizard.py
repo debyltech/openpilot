@@ -508,8 +508,8 @@ class PedalWizardController:
 def make_pedal_wizard_widget(title: str, module: str, instructions: str, *,
                              hosted: bool = True, controller: PedalWizardController | None = None,
                              **ctrl_kwargs):
-  """Widget wrapping PedalWizardController. Imports pyray only when constructed."""
-  import pyray as rl
+  """Widget wrapping PedalWizardController. Imports raylib_nb only when constructed."""
+  import raylib_nb as rl
   from openpilot.system.ui.lib.application import gui_app, FontWeight
   from openpilot.system.ui.lib.scroll_panel import GuiScrollPanel
   from openpilot.system.ui.widgets import Widget

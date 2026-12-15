@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import replace
 import math
 
-import pyray as rl
+import raylib_nb as rl
 
 from openpilot.selfdrive.ui.radar.bosch_status import (
   ALIGN_D_MAX,
@@ -44,6 +44,7 @@ RANGE_RINGS = (
 # C4 on-road strip. Must fit inside 536x240 (content ~476x180 after 30px border).
 C4_HUD_W = 460.0
 C4_HUD_H = 44.0
+C4_BALL_CLEAR = 36.0  # mici: the confidence ball (r 16, 10 from the edge) runs up and down the right edge
 # Hidpi on-road panel: plot + chips + tracks table. Slightly bigger than 900x340.
 HIDPI_HUD_W = 980.0
 HIDPI_HUD_H = 380.0
@@ -106,12 +107,12 @@ def is_c4_screen(rect: rl.Rectangle) -> bool:
 def radar_hud_rect(content: rl.Rectangle) -> rl.Rectangle:
   """On-road HUD that always fits inside `content`.
 
-  C4 536x240 / content ~476x180: 460x44 status strip.
+  C4 536x240 / content 464x240 (1.0's left panel): 412x44 status strip, clear of the confidence ball.
   Hidpi 2160x1080 / content ~2100x1020: 1200x400 chip + table panel.
   """
   if is_c4_screen(content):
     margin = 8.0
-    w = min(C4_HUD_W, max(0.0, content.width - margin * 2))
+    w = min(C4_HUD_W, max(0.0, content.width - margin * 2 - C4_BALL_CLEAR))
     h = min(C4_HUD_H, max(0.0, content.height - margin))
     return rl.Rectangle(content.x + margin, content.y + content.height - h - margin, w, h)
   margin_x, margin_y = 24.0, 20.0

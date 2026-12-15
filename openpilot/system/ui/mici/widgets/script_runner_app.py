@@ -27,7 +27,7 @@ import enum
 import queue
 from collections.abc import Callable
 
-import pyray as rl
+import raylib_nb as rl
 
 from openpilot.system.ui.lib.application import FontWeight, gui_app
 from openpilot.system.ui.lib.scroll_panel import GuiScrollPanel

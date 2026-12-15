@@ -1,7 +1,7 @@
 """Launch helper for NAP scripts (pedal calibration, EPAS flash, etc.).
 
 Spawns scripts/nap/run_script.py as a detached process. The runner kills
-the comma tmux session, takes over the screen with its own pyray window,
+the comma tmux session, takes over the screen with its own raylib window,
 and uses the NAPScriptRunning param to gate manager.py into stopping
 pandad/card/controlsd/etc. for the duration.
 

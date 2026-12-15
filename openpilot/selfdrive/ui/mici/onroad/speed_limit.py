@@ -1,4 +1,4 @@
-"""Road speed-limit sign for the comma 4 onroad view (top-right), from plannerd's estimate.
+"""Road speed-limit sign for the comma 4 onroad view (top-right, left of the confidence ball), from plannerd's estimate.
 
 longitudinalPlan.speedLimit comes from OSM (mapd) or an assumed 30 mph on minor roads (selfdrive/controls/lib/
 speed_limit.py). Those are "maybe" values and show greyed, never red. Only a camera-read sign (not built yet) shows
@@ -6,12 +6,14 @@ white with the overspeed tint. Display only: nothing here feeds the planner.
 While cruise slows for a yellow "speed limit ahead" sign, its number shows below on a yellow diamond.
 Sign shapes after sunnypilot's selfdrive/ui/sunnypilot/onroad/speed_limit.py (MIT).
 """
-import pyray as rl
+import numpy as np
+import raylib_nb as rl
 from openpilot.common.constants import CV
 from openpilot.cereal import log
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app, FontWeight
+from openpilot.system.ui.lib.polygon import draw_polygon
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
 
@@ -21,12 +23,13 @@ OVERSPEED_MIN = {False: 5, True: 8}  # mph, km/h
 
 SIGN_W, SIGN_H = 66, 84  # MUTCD (imperial)
 RING_R = 40  # Vienna (metric)
-INSET_X, INSET_Y = 14, 12
+INSET_X, INSET_Y = 50, 12  # x clears the confidence ball (r 16 + margin 10 at the right edge)
 AHEAD_R, AHEAD_GAP = 42, 8  # the yellow diamond: half its height, and its gap below the sign
 
 RED = rl.Color(235, 32, 32, 255)
 GREY_FACE, GREY_INK = rl.Color(150, 150, 150, 255), rl.Color(55, 55, 55, 255)  # a "maybe" limit (OSM or assumed)
 YELLOW = rl.Color(255, 205, 0, 255)
+DIAMOND = np.array([(0, -1), (1, 0), (0, 1), (-1, 0)], dtype=np.float32)
 
 
 def overspeed(speed: float, limit: float, is_metric: bool) -> bool:
@@ -78,8 +81,8 @@ class SpeedLimitSign(Widget):
 
   def _draw_mutcd(self, r: rl.Rectangle, over: bool, alpha: float) -> None:
     face, black = (rl.WHITE, rl.BLACK) if self._camera else (GREY_FACE, GREY_INK)
-    white, black = rl.color_alpha(face, alpha), rl.color_alpha(black, alpha)
-    accent = rl.color_alpha(RED, alpha) if over else black
+    white, black = rl.fade(face, alpha), rl.fade(black, alpha)
+    accent = rl.fade(RED, alpha) if over else black
     rl.draw_rectangle_rounded(r, 0.2, 10, white)
     rl.draw_rectangle_rounded_lines_ex(rl.Rectangle(r.x + 4, r.y + 4, r.width - 8, r.height - 8), 0.2, 10, 4 if over else 2, accent)
     cx = r.x + r.width / 2
@@ -88,12 +91,12 @@ class SpeedLimitSign(Widget):
     self._text(self._font_bold, str(self._limit), 40 if self._limit < 100 else 32, cx, r.y + 60, accent)
 
   def _draw_vienna(self, c: rl.Vector2, over: bool, alpha: float) -> None:
-    rl.draw_circle_v(c, RING_R, rl.color_alpha(rl.WHITE if self._camera else GREY_FACE, alpha))
-    rl.draw_ring(c, RING_R * 0.78, RING_R, 0, 360, 36, rl.color_alpha(RED, alpha))
-    color = rl.color_alpha(RED if over else rl.BLACK if self._camera else GREY_INK, alpha)
+    rl.draw_circle_v(c, RING_R, rl.fade(rl.WHITE if self._camera else GREY_FACE, alpha))
+    rl.draw_ring(c, RING_R * 0.78, RING_R, 0, 360, 36, rl.fade(RED, alpha))
+    color = rl.fade(RED if over else rl.BLACK if self._camera else GREY_INK, alpha)
     self._text(self._font_bold, str(self._limit), 36 if self._limit < 100 else 28, c.x, c.y, color)
 
   def _draw_ahead(self, c: rl.Vector2) -> None:
-    rl.draw_poly(c, 4, AHEAD_R, 0, rl.BLACK)
-    rl.draw_poly(c, 4, AHEAD_R - 3, 0, YELLOW)
+    for r, color in ((AHEAD_R, rl.BLACK), (AHEAD_R - 3, YELLOW)):
+      draw_polygon(rl.Rectangle(c.x - r, c.y - r, 2 * r, 2 * r), DIAMOND * r + (c.x, c.y), color=color)
     self._text(self._font_bold, str(self._ahead), 34 if self._ahead < 100 else 26, c.x, c.y, rl.BLACK)

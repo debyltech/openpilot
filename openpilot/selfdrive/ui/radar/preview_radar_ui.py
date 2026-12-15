@@ -17,7 +17,13 @@ from openpilot.selfdrive.ui.radar.bosch_status import BoschRadarStatus, RadarTra
 from openpilot.selfdrive.ui.radar.radar_view import RadarHudOverlay, RadarMonitorDialog, radar_hud_rect
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app
-import pyray as rl
+import raylib_nb as rl
+from PIL import Image
+
+
+def _save(path: str) -> None:
+  # raylib_nb renders on the CPU; its screen rows are bottom up
+  Image.fromarray(rl.cpu.screen()[::-1]).save(path)
 
 
 def _status(label_tracks=True) -> BoschRadarStatus:
@@ -63,15 +69,15 @@ def main() -> None:
   rl.clear_background(rl.Color(30, 40, 50, 255))
   rl.draw_rectangle(0, 0, gui_app.width, 120, rl.Color(20, 20, 20, 255))
   overlay.render(hud)
-  rl.end_drawing()
   overlay_path = str(out / "radar_hud.png")
-  rl.take_screenshot(overlay_path)
+  _save(overlay_path)
+  rl.end_drawing()
 
   rl.begin_drawing()
   dialog.render(rl.Rectangle(0, 0, gui_app.width, gui_app.height))
-  rl.end_drawing()
   dialog_path = str(out / "radar_monitor.png")
-  rl.take_screenshot(dialog_path)
+  _save(dialog_path)
+  rl.end_drawing()
 
   ui_state.radar_status = replace(
     _status(),
@@ -90,9 +96,9 @@ def main() -> None:
   rl.begin_drawing()
   rl.clear_background(rl.Color(30, 40, 50, 255))
   overlay.render(hud)
-  rl.end_drawing()
   live_path = str(out / "radar_hud_live.png")
-  rl.take_screenshot(live_path)
+  _save(live_path)
+  rl.end_drawing()
 
   gui_app.close()
   print(overlay_path)
