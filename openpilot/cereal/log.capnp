@@ -100,7 +100,9 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     startupNoControl @62;
     startupNoSecOcKey @63;
     startupMaster @64;
+    startupCruiseCanceled @105;
     fcw @65;
+    sleepWarning @106;
     steerSaturated @66;
     belowEngageSpeed @67;
     noGps @68;
@@ -120,10 +122,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     steerTimeLimit @83;
     vehicleSensorsInvalid @84;
     locationdTemporaryError @85;
-    locationdPermanentError @86;
     paramsdTemporaryError @87;
-    paramsdPermanentError @88;
-    actuatorsApiUnavailable @89;
     espActive @90;
     personalityChanged @91;
     aeb @92;
@@ -132,9 +131,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     excessiveActuation @96;
     bigModelLoading @100;
     bigModelFailed @102;
-    # NAP / de Byl events, after upstream's last ordinal (104)
-    pedalCruiseEnabled @105;
-    pedalCruiseDisabled @106;
+    # NAP / de Byl events. pedalCruiseEnabled/Disabled moved from @105/@106 (upstream 1.0 took them) to @120/@121
     pedalMaxRegen @107;
     teslaCCEngaged @108;
     teslaCCDisengaged @109;
@@ -148,6 +145,8 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     turnLeft @117;
     turnRight @118;
     pedalOverspeed @119;
+    pedalCruiseEnabled @120;
+    pedalCruiseDisabled @121;
 
     lowBatteryDEPRECATED @40;
     soundsUnavailableDEPRECATED @47;
@@ -155,6 +154,9 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     usbErrorDEPRECATED @78;
     audioFeedbackDEPRECATED @97;
     bigModelReadyDEPRECATED @101;
+    locationdPermanentErrorDEPRECATED @86;
+    paramsdPermanentErrorDEPRECATED @88;
+    actuatorsApiUnavailableDEPRECATED @89;
   }
 }
 
@@ -606,25 +608,29 @@ struct PandaState @0xa7649e2575e4591e {
     interruptRateGmlanDEPRECATED @6;
     interruptRateInterrupts @7;
     interruptRateSpiDma @8;
-    interruptRateSpiCs @9;
-    interruptRateUart1 @10;
-    interruptRateUart2 @11;
-    interruptRateUart3 @12;
-    interruptRateUart5 @13;
-    interruptRateUartDma @14;
+    selfTestCpu @9;
+    selfTestRam @10;
+    selfTestFlash @11;
+    ecc @12;
+    outputReadback @13;
+    dma @14;
     interruptRateUsb @15;
-    interruptRateTim1 @16;
-    interruptRateTim3 @17;
+    clock @16;
+    interruptMissing @17;
     registerDivergent @18;
     interruptRateKlineInit @19;
     interruptRateClockSource @20;
     interruptRateTick @21;
     interruptRateExti @22;
     interruptRateSpi @23;
-    interruptRateUart7 @24;
+    adc @24;
     sirenMalfunction @25;
     heartbeatLoopWatchdog @26;
-    # Update max fault type in boardd when adding faults
+    interruptRateSoundDma @27;
+    mpu @28;
+    timer @29;
+    safetyRedundancy @30;
+    # Update max fault type in pandad when adding faults
   }
 
   enum PandaType @0x8a58adf93e5b3751 {
@@ -838,7 +844,6 @@ struct SelfdriveState {
   alertHudVisual @12 :Car.CarControl.HUDControl.VisualAlert;
 
   # configurable driving settings
-  experimentalMode @10 :Bool;
   personality @11 :LongitudinalPersonality;
 
   enum AudibleAlert {
@@ -849,7 +854,8 @@ struct SelfdriveState {
     refuse @3;
 
     warningSoft @4;
-    warningImmediate @5;
+    warningImmediateSystem @5;
+    warningImmediateUser @11;
 
     prompt @6;
     promptRepeat @7;
@@ -882,6 +888,7 @@ struct SelfdriveState {
 
   deprecated :group {
     alertSound @8 :Car.CarControl.HUDControl.AudibleAlert;
+    experimentalMode @10 :Bool;
   }
 }
 
@@ -1259,7 +1266,6 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   shouldStop @37: Bool;
   allowThrottle @38: Bool;
   allowBrake @39: Bool;
-  accelBoost @40 :Float32;
   napFollowDistance @41 :UInt8;
   tFollow @42 :Float32;
   speedLimit @43 :Float32;  # NAP: estimated road speed limit (m/s), 0 = none; display only
@@ -1267,6 +1273,7 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   speedLimitCamera @45 :Float32;    # NAP: the camera's held sign (m/s) with no adoption delay, 0 after a road change
   speedLimitCameraId @46 :UInt32;   # NAP: speedSign.signId of that sign (+1 per accepted sign)
   speedLimitAhead @47 :Float32;     # NAP: the yellow sign's limit (m/s) cruise is slowing down for, 0 = not slowing
+  napAccelBoost @48 :Float32;       # NAP: AccelBoost's total boost (m/s^2); upstream deprecated accelBoost @40 in 1.0
 
   enum SpeedLimitSource {
     unknown @0;
@@ -1315,6 +1322,7 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
     gpsTrajectory @12 :Deprecated.GpsTrajectory;
     gpsPlannerActive @19 :Bool;
     personality @36 :LongitudinalPersonality;
+    accelBoost @40 :Float32;
   }
 }
 struct UiPlan {
@@ -2227,7 +2235,9 @@ struct DriverMonitoringState {
   lockout @0 :Bool;
   lockoutCount @15 :Int8;
   lockoutMinutesRemaining @11 :Int8;
+  lockoutUntilRestart @16 :Bool;
   alert3Count @12 :Int8;
+  sleepAlert1Count @17 :Int8;
   noResponseCount @13 :Int8;
   noResponseForceDecel @14 :Bool;
 
@@ -2266,6 +2276,13 @@ struct DriverMonitoringState {
     pose @5 :Pose;
     wheeltouchFallbackPercent @6 :Int8;
     uncertainOffroadAlertPercent @7 :Int8;
+    alwaysOnSleep @8 :AlwaysOnSleep;
+
+    struct AlwaysOnSleep {
+      warning @0 :Bool;
+      validCount @1 :UInt32;
+      cooldownCount @2 :UInt32;
+    }
 
     struct DistractedTypes {
       pose @0: Bool;

@@ -22,7 +22,7 @@ class AccelBoost:
   def __init__(self, dt=DT_MDL):
     self.plan_ahead_filter = FirstOrderFilter(0.0, 0.3, dt, initialized=False)  # smooths 1-3 frame blips in the plan
     self.bias_filter = FirstOrderFilter(0.0, 1.0, dt)  # the bias drops at once when the plan slows and comes back over ~1 s
-    self.total_boost = 0.0  # NAP: published as longitudinalPlan.accelBoost
+    self.total_boost = 0.0  # NAP: published as longitudinalPlan.napAccelBoost
 
   def reset(self):
     self.plan_ahead_filter.initialized = False
