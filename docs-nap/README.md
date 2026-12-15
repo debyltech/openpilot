@@ -8,6 +8,7 @@ Documentation for contributors working on NotAutopilot. These are NAP-specific �
 - **[architecture.md](architecture.md)** — Pre-AP Model S design overview: standalone safety model, radar emulation, pedal interceptor
 - **[safety-model.md](safety-model.md)** — panda safety invariants for the Pre-AP target
 - **[engagement.md](engagement.md)** — stalk FSM, pedal-vs-no-pedal engagement paths, brake behavior
+- **[openpilot-1.0.md](openpilot-1.0.md)** — what openpilot 1.0 changed for NAP: always-on model speed, safety copies, cereal ids, install
 
 ## Layout
 
