@@ -272,10 +272,10 @@ class TrainingGuideEngage(NavScroller):
     self._scroller.add_widgets([
       GreyBigButton("engaging\nopenpilot", "scroll to continue",
                     gui_app.texture("icons_mici/wheel.png", 64, 64)),
-      GreyBigButton("", "Engage openpilot with your cruise control buttons.",
+      GreyBigButton("", "Pull the cruise stalk twice to engage openpilot.",
                     gui_app.texture("icons_mici/offroad_alerts/green_wheel.png", 64, 64)),
       GreyBigButton("", "While engaged, you can override the accelerator and steering at any time."),
-      GreyBigButton("", "Disengage at any time by pressing the brake or your car's cancel button."),
+      GreyBigButton("", "The brake hands speed back to you; steering stays on. Push the cruise stalk away to turn openpilot off."),
       GreyBigButton("", "See your car's manual for info and limits that may apply."),
       GreyBigButton("read more about openpilot limitations", "swipe for QR code",
                     gui_app.texture("icons_mici/setup/small_slider/slider_arrow.png", 64, 56, flip_x=True)),
@@ -295,7 +295,7 @@ class TrainingGuideLaneChange(NavScroller):
       GreyBigButton("changing\nlanes", "scroll to continue",
                     gui_app.texture("icons_mici/onroad/turn_signal_left.png", 69, 64, flip_x=True)),
       GreyBigButton("", "openpilot can perform assisted lane changes."),
-      GreyBigButton("", "Above 20 mph (32 km/h), signal and nudge the wheel to initiate."),
+      GreyBigButton("", "Above 20 mph (32 km/h), tap the turn signal stalk, then nudge the wheel within 7 seconds. Tap again for one more lane."),
       GreyBigButton("", "Check the lane is clear. Once started, openpilot won't stop for other cars.",
                     gui_app.texture("icons_mici/onroad/blind_spot_left.png", 64, 64)),
       continue_button,
@@ -312,10 +312,10 @@ class TrainingGuideMaxSpeed(NavScroller):
     self._scroller.add_widgets([
       GreyBigButton("openpilot adaptive cruise control", "scroll to continue",
                     gui_app.texture("icons_mici/longitudinal/speed_dial.png", 75, 64)),
-      GreyBigButton("", "On certain supported cars, openpilot controls your speed."),
+      GreyBigButton("", "With a pedal installed, openpilot controls your speed."),
       GreyBigButton("", "openpilot uses your set speed as a maximum, not a target speed to drive."),
-      GreyBigButton("", "It can slow for curves, stop for stop signs, stop for red lights, and more."),
-      GreyBigButton("", "Adjust the max speed using your cruise control buttons."),
+      GreyBigButton("", "It slows for curves and cars ahead, but only with regen: brake yourself for stops and red lights."),
+      GreyBigButton("", "Adjust the max speed with the cruise stalk."),
       continue_button,
     ])
 
