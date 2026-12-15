@@ -175,11 +175,11 @@ class Cruise:
     return self
 
   def go(self, metres):
-    CP, x = NS(steerRatio=15.75, wheelbase=2.959), 0.0
+    x = 0.0
     while x < metres:
       self.ahead.update(self.ahead_mph * MPH, self.ahead_id, self.sign_id, Personality.relaxed, self.cs, HighwayClass.secondary, self.road, self.yaw, '')
       v_cruise = min(self.cs.vCruise * CV.KPH_TO_MS, self.ahead.cap(self.cs.vEgo))
-      self.a = get_cruise_accel(False, v_cruise, self.cs.vEgo, self.a, 0.0, CP, DT_MDL, 0.0, True,
+      self.a = get_cruise_accel(v_cruise, self.cs.vEgo, self.a, self.a, DT_MDL,
                                 self.ahead.accel_min(self.cs.vEgo) if self.ahead.limit else A_CRUISE_MIN)
       self.accels.append(self.a)
       self.cs.aEgo = self.a
