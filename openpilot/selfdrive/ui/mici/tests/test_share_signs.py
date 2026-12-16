@@ -22,6 +22,7 @@ class TestShareSigns(OpenpilotTestCase):
     patch(gui_app, "_nav_stack_ticks", [])
     patch(ui_state, "params", Params())
     patch(ui_state, "started", False)
+    patch(ui_state, "sign_reader", True)
     self.now = 100.0
     patch(rl, "get_time", lambda: self.now)
     self.params = ui_state.params
@@ -60,6 +61,16 @@ class TestShareSigns(OpenpilotTestCase):
     window._share_signs._decline_button._click_callback()
     assert self.params.get("NAPShareSigns") is False
     assert gui_app.get_active_widget() is window._training_guide
+
+  def test_no_sign_reader_no_question(self):
+    ui_state.sign_reader = False
+    layout = self.start()
+    assert gui_app.get_active_widget() is layout
+    self.params.remove("HasAcceptedTerms")
+    layout = main.MiciMainLayout()
+    layout._onboarding_window._on_terms_accepted()
+    assert gui_app.get_active_widget() is layout._onboarding_window._training_guide
+    assert self.params.get("NAPShareSigns") is None
 
   def test_unanswered_page_waits_while_parked_and_makes_way_for_a_drive(self):
     layout = self.start()

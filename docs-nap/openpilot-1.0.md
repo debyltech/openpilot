@@ -31,9 +31,8 @@ Every hook runs twice, on safety copies A and B; a mismatch is a `safetyRedundan
   `git reset --hard` + submodule update the car must run
   `./tools/lfs.sh pull --exclude 'openpilot/selfdrive/modeld/models/big_*'`; `driving_supercombo.onnx` must then be
   69699274 bytes (a ~130 byte file is still the pointer). The first 1.0 boot flashes AGNOS 20.8.
-- `openpilot/selfdrive/speedsign/models/**` stays a plain git file (`.gitattributes` override of `*.npz` LFS).
 - tinygrad fixes every GPU context at KGSL priority 8; the sign reader patches its own to 15
-  (`speedsign/model.py: lower_gpu_priority`), so it still yields to modeld and DM.
+  (in the private sign reader add-on), so it still yields to modeld and DM.
 - mapd (Go, own msgq) reads `NUM_READERS` from `msgq_repo/msgq/msgq.h` at start, so 1.0's 15 → 25 readers needs no
   new binary.
 - Tests: 1.0 ships no pytest; `uv pip install --python .venv/bin/python pytest` after `uv sync`.

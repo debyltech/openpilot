@@ -439,7 +439,8 @@ class OnboardingWindow(Widget):
   def _on_terms_accepted(self):
     ui_state.params.put("HasAcceptedTerms", terms_version, block=True)
     self._accepted_terms = True
-    gui_app.push_widget(self._share_signs if ui_state.params.get("NAPShareSigns") is None else self._training_guide)
+    ask = ui_state.sign_reader and ui_state.params.get("NAPShareSigns") is None  # no sign reader installed: nothing to share
+    gui_app.push_widget(self._share_signs if ask else self._training_guide)
 
   def _on_completed_training(self):
     ui_state.params.put("CompletedTrainingVersion", training_version, block=True)
