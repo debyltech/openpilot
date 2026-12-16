@@ -71,6 +71,8 @@ class SpeedLimitEstimator:
     self._camera_road: set[str] = set()  # refs, names and route numbers of the ways the sign has applied on
     self._camera_class = None
     self._off_road_time = 0.0
+    self._adopt_keys: set[str] = set()  # a sign read off the map: the way it would adopt, and for how long it has held
+    self._adopt_time = 0.0
     self._turn = deque(maxlen=round(TURN_WINDOW / DT_MDL))  # heading change per step since the sign, rad
 
   def update(self, osm_limit: float, next_limit: float, next_distance: float, highway_class,
@@ -84,13 +86,18 @@ class SpeedLimitEstimator:
       self.camera_id, self.camera, self._camera_road, self._off_road_time = camera_id, camera_limit, keys, 0.0
       self._camera_class = highway_class if keys else None
       self._turn.clear()
+      self._adopt_time = 0.0
     self._turn.append(yaw_rate * DT_MDL if v_ego < TURN_SPEED else 0.0)
     named = bool(keys & self._camera_road)
     if self.camera and not named and abs(sum(self._turn)) > TURN_ANGLE:
       self.camera = 0.0  # turned onto another road
-    if self.camera and keys:
-      if not self._camera_road:
-        self._camera_road, self._camera_class = set(keys), highway_class  # read before map matching knew the road
+    if self.camera and keys and not self._camera_road:
+      # read before map matching knew the road: adopt a way once it holds, not a side street it flickers to (drive d1)
+      self._adopt_time = self._adopt_time + DT_MDL if keys == self._adopt_keys else 0.0
+      self._adopt_keys = keys
+      if self._adopt_time >= ROAD_CHANGE_TIME:
+        self._camera_road, self._camera_class = set(keys), highway_class
+    elif self.camera and keys:
       numbers, sign_numbers = {k for k in keys if k.isdigit()}, {k for k in self._camera_road if k.isdigit()}
       other = not named and (highway_class != self._camera_class or bool(numbers and sign_numbers))
       self._off_road_time = self._off_road_time + DT_MDL if other else 0.0

@@ -106,6 +106,20 @@ def test_camera_sign_holds_across_the_ways_of_one_road():
   assert step(6, 'NH 103', 'Main Street') == (0, Source.unknown)  # another route: 3 s on it, then 2 s to show
 
 
+def test_a_sign_read_off_the_map_ignores_a_side_road_flicker():
+  # drive d1: a 30 read while mapd had no road; mapd matched a side street for 2 s, the sign took that as its road and
+  # dropped the 30 when the real road came back
+  est = SpeedLimitEstimator()
+  def step(seconds, cls, ref, name):
+    for _ in range(round(seconds / DT_MDL)):
+      est.update(0, 0, 0, cls, MARKED, 35 * MPH, 30 * MPH, 1, ref, 0.0, name)
+    return round(est.limit * CV.MS_TO_MPH), est.source
+  assert step(5, HighwayClass.unknown, '', '') == (30, Source.camera)
+  assert step(2, HighwayClass.unclassified, '', 'Side Street') == (30, Source.camera)
+  assert step(10, HighwayClass.secondary, 'Route 1', 'Main Street') == (30, Source.camera)
+  assert step(6, HighwayClass.primary, 'Route 2', 'Other Road') == (0, Source.unknown)  # a real road change still ends it
+
+
 def test_camera_sign_ends_on_a_turn_onto_an_unnumbered_street():
   est = SpeedLimitEstimator()
   def step(seconds, name, yaw_dps, v_mph):
