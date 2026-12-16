@@ -35,7 +35,7 @@ class Response:
 
 
 class Server:
-  """CloudFront and the nap-signs model-key route, as the car sees them."""
+  """CloudFront and the dbt-speedsign model-key route, as the car sees them."""
   def __init__(self):
     self.signer = Ed25519PrivateKey.generate()
     self.files: dict[str, bytes] = {}
@@ -69,8 +69,8 @@ class Server:
   def post(self, url, data, headers, **kw):
     assert url == F.API + "/v1/model-key"
     self.key_requests += 1
-    car = serialization.load_der_public_key(base64.b64decode(headers["X-Nap-Key"]))
-    car.verify(base64.b64decode(headers["X-Nap-Signature"]), f"POST\n/v1/model-key\n{headers['X-Nap-Time']}\n".encode() + data,
+    car = serialization.load_der_public_key(base64.b64decode(headers["X-Dbt-Key"]))
+    car.verify(base64.b64decode(headers["X-Dbt-Signature"]), f"POST\n/v1/model-key\n{headers['X-Dbt-Time']}\n".encode() + data,
                ec.ECDSA(hashes.SHA256()))
     version = json.loads(data)["version"]
     if version not in self.keys:
@@ -88,7 +88,7 @@ class Server:
 def server(tmp_path, monkeypatch):
   s = Server()
   monkeypatch.setattr(F, "ROOT", tmp_path / "dbt-speedsign")
-  monkeypatch.setattr(F, "CAR_KEY", tmp_path / "nap_signs" / "key.pem")
+  monkeypatch.setattr(F, "CAR_KEY", tmp_path / "car" / "key.pem")
   monkeypatch.setattr(F, "PUBLIC_KEY", base64.b64encode(s.signer.public_key().public_bytes(
     serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode())
   monkeypatch.setattr(F, "requests", SimpleNamespace(get=s.get, post=s.post))

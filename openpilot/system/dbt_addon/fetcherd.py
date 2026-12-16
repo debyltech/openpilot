@@ -4,7 +4,7 @@
 Only with "share sign pictures" on (NAPShareSigns), on unmetered Wi-Fi with a valid clock: nothing is sent before that yes.
   1. latest.json from CloudFront, its Ed25519 signature checked against PUBLIC_KEY; skipped unless newer and built for this Python
   2. the package (.dbs), its size and SHA-256 checked against the signed manifest
-  3. its key from the nap-signs service (POST /v1/model-key, signed with the car's key in /data/nap_signs/key.pem, as signuploadd),
+  3. its key from the dbt-speedsign service (POST /v1/model-key, signed with the car's key in /data/dbt-speedsign-car/key.pem, as signuploadd),
      wrapped for this car: P-256 ECDH with the server's ephemeral key, HKDF-SHA256, AES-256-GCM
   4. decrypted and unpacked to ROOT/<version>, the key kept there as .key (mode 600; the weights and compiled nets stay sealed
      with it), the nets compiled, and only then ROOT/current points at it. The previous version stays for a rollback.
@@ -39,10 +39,12 @@ from openpilot.common.time_helpers import system_time_valid
 from openpilot.common.utils import atomic_write
 
 URL = os.getenv("DBT_SPEEDSIGN_URL", "https://firmware.debyltech.com/dbt-speedsign")
-API = os.getenv("NAP_SIGNS_API", "https://m29xshwnqj.execute-api.us-east-1.amazonaws.com")  # as the add-on's sharing.API
+# the dbt-speedsign service (debyltech-api cmd/dbt-speedsign) for this branch, as the add-on's sharing.API
+STAGING_API, RELEASE_API = "https://6bmv7g8q13.execute-api.us-east-1.amazonaws.com", "https://8ba4mtvcff.execute-api.us-east-1.amazonaws.com"
+API = os.getenv("DBT_SPEEDSIGN_API", RELEASE_API if Params().get("GitBranch") == "release" else STAGING_API)
 PUBLIC_KEY = "iW73mmKrfJqSc9nBZ85kcTC+eh5jdhaHrk6dapuf4ko="  # Ed25519, raw: signs latest.json (its private half is a CI secret)
 ROOT = Path("/data/dbt-speedsign")
-CAR_KEY = Path("/data/nap_signs/key.pem")
+CAR_KEY = Path("/data/dbt-speedsign-car/key.pem")
 MAGIC = b"DBS1"
 PYTHON = f"cp{sys.version_info.major}{sys.version_info.minor}-{platform.machine()}"
 MAX_SIZE = 300_000_000
@@ -121,7 +123,7 @@ def signed_post(key: ec.EllipticCurvePrivateKey, path: str, body: bytes) -> requ
   now = int(time.time())  # noqa: TID251  the server needs the date
   signature = key.sign(f"POST\n{path}\n{now}\n".encode() + body, ec.ECDSA(hashes.SHA256()))
   der = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
-  headers = {"X-Nap-Key": base64.b64encode(der).decode(), "X-Nap-Time": str(now), "X-Nap-Signature": base64.b64encode(signature).decode(),
+  headers = {"X-Dbt-Key": base64.b64encode(der).decode(), "X-Dbt-Time": str(now), "X-Dbt-Signature": base64.b64encode(signature).decode(),
              "Content-Type": "application/json"}
   return requests.post(API + path, data=body, headers=headers, timeout=30, allow_redirects=False)
 
