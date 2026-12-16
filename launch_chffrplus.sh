@@ -67,7 +67,7 @@ function launch {
 
   # handle pythonpath
   ln -sfn "$(pwd)" /data/pythonpath
-  export PYTHONPATH="$PWD:/data/nap-speedsign"  # NAP: the private sign reader add-on, if installed
+  export PYTHONPATH="$PWD:$(readlink -f /data/dbt-speedsign/current)"  # the private sign reader, if fetcherd installed it; fixed until the next start
 
   # submodule package symlinks for PYTHONPATH imports on device.
   # on PC these come from editable installs via pyproject.toml / uv.

@@ -72,7 +72,7 @@ class MiciMainLayout(Scroller):
 
   def _ask_share_signs(self):
     """Already set up but never answered about sign pictures: show only that page. Unlike onboarding, a drive pops it."""
-    if (ui_state.sign_reader and self._onboarding_window.completed and ui_state.params.get("NAPShareSigns") is None and
+    if (self._onboarding_window.completed and ui_state.params.get("NAPShareSigns") is None and
         not isinstance(gui_app.get_active_widget(), ShareSignsPage) and  # settings can have its own open
         not (ui_state.nap_wizard_open or ui_state.params.get_bool("NAPScriptRunning"))):
       gui_app.push_widget(self._share_signs_page)

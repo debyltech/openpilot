@@ -8,8 +8,9 @@ from openpilot.common.params import Params
 from openpilot.common.hardware import PC, COMMA_HARDWARE
 from openpilot.system.manager.process import PythonProcess, NativeProcess, DaemonProcess
 
-# the sign reader is a private add-on (/data/nap-speedsign, put on PYTHONPATH by launch_chffrplus.sh): without it, map limits only
-SIGN_READER = COMMA_HARDWARE and importlib.util.find_spec("nap_speedsign") is not None
+# the sign reader is a private add-on, installed by fetcherd in /data/dbt-speedsign (launch_chffrplus.sh puts it on PYTHONPATH):
+# without it, map limits only
+SIGN_READER = COMMA_HARDWARE and importlib.util.find_spec("dbt_speedsign") is not None
 
 WEBCAM = os.getenv("USE_WEBCAM") is not None
 
@@ -105,9 +106,10 @@ procs = [
   # mapd's msgq guesses the queue names from /dev/shm/msgq_logMessage, which isn't there yet at boot: say it
   NativeProcess("mapd", "openpilot/third_party/mapd", ["env", "USE_MSGQ_PREFIX=true", "./mapd"], speed_limit_sign,
                 enabled=COMMA_HARDWARE),
-  PythonProcess("speedsignd", "nap_speedsign.speedsignd", speed_sign_camera, enabled=SIGN_READER),
+  PythonProcess("speedsignd", "dbt_speedsign.speedsignd", speed_sign_camera, enabled=SIGN_READER),
   # with sharing off too: it deletes the waiting pictures and carries out NAPDeleteSigns
-  PythonProcess("signuploadd", "nap_speedsign.signuploadd", only_offroad, enabled=SIGN_READER),
+  PythonProcess("signuploadd", "dbt_speedsign.signuploadd", only_offroad, enabled=SIGN_READER),
+  PythonProcess("fetcherd", "openpilot.system.dbt_addon.fetcherd", only_offroad, enabled=COMMA_HARDWARE),
   PythonProcess("dmonitoringmodeld", "openpilot.selfdrive.modeld.dmonitoringmodeld", driverview, enabled=(WEBCAM or not PC)),
 
   PythonProcess("sensord", "openpilot.system.sensord.sensord", only_onroad, enabled=not PC),

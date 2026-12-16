@@ -1,4 +1,3 @@
-import importlib.util
 import numpy as np
 import time
 import threading
@@ -121,7 +120,6 @@ class UIState:
     self.is_body: bool | None = False
     self.always_show_max_speed: bool = False
     self.speed_limit_sign: bool = True
-    self.sign_reader: bool = importlib.util.find_spec("nap_speedsign") is not None  # the private add-on in /data/nap-speedsign
     self.nap_wizard_open: bool = False  # pedal calibration wizard on screen (set by the wizard)
     self.CP: car.CarParams | None = None
     self.light_sensor: float = -1.0

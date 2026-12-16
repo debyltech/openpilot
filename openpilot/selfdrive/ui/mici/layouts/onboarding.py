@@ -23,7 +23,8 @@ from openpilot.selfdrive.ui.mici.onroad.cabin_camera_dialog import BaseCabinCame
 SHARE_SIGNS_TEXT = ("To read signs, share cropped pictures of them\n" +
                     "with de Byl Technologies LLC.\n" +
                     "We don't send your location, route or identity.\n" +
-                    "Checked by software, not people. Never sold. Deleted within 30 days.")
+                    "Checked by software, not people. Never sold. Deleted within 30 days.\n" +
+                    "The sign reader is licensed to this device only.")
 
 
 class CabinCameraSetupDialog(BaseCabinCameraDialog):
@@ -439,7 +440,7 @@ class OnboardingWindow(Widget):
   def _on_terms_accepted(self):
     ui_state.params.put("HasAcceptedTerms", terms_version, block=True)
     self._accepted_terms = True
-    ask = ui_state.sign_reader and ui_state.params.get("NAPShareSigns") is None  # no sign reader installed: nothing to share
+    ask = ui_state.params.get("NAPShareSigns") is None  # always asked: fetcherd installs the sign reader only after a yes
     gui_app.push_widget(self._share_signs if ask else self._training_guide)
 
   def _on_completed_training(self):
