@@ -77,16 +77,16 @@ the way into a turn, and nothing is counted.
 Worked out from the lifetime totals, so there is nothing to store, and an earned badge stays earned. None rewards not
 stepping in (no streaks, no "zero takeovers"), and taking over earns one.
 
-| Badge | For |
-|---|---|
-| shakedown run / broken in / first service | 1 / 100 / 1,000 miles self-driven |
-| full charge | 50 self-driven miles in one drive |
-| square corners | 25 turns, alone or together |
-| clean merge | 25 lane changes |
-| four hands | 50 co-steers |
-| light foot | 25 co-brakes |
-| eyes up | 10 self-driven miles in a drive without an attention alert |
-| good call | 10 takeovers |
+| Badge | For | Levels at |
+|---|---|---|
+| shakedown run, broken in, first service, well worn, high miler, long hauler | miles self-driven | 1, 100, 1,000, 5,000, 10,000, 25,000 (a badge each) |
+| full charge | self-driven miles in one drive | 50; no levels, so it never pays to skip a rest stop |
+| square corners | turns, alone or together | 25, 100, 500, 1,000, 5,000 |
+| clean merge | lane changes | 25, 100, 500, 1,000, 5,000 |
+| four hands | co-steers | 50, 250, 1,000, 5,000, 10,000 |
+| light foot | co-brakes | 25, 100, 500, 1,000, 5,000 |
+| eyes up | drives with 10 or more self-driven miles and no attention alert | 1, 10, 50, 100, 500 |
+| good call | takeovers | 10, 50, 100, 500, 1,000 |
 
 ## Known limits
 

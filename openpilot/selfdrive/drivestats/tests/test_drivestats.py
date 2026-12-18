@@ -7,7 +7,7 @@ import pytest
 
 from openpilot.common.params import Params
 from openpilot.selfdrive.drivestats import drivestatsd
-from openpilot.selfdrive.drivestats.badges import BADGES, earned, progress
+from openpilot.selfdrive.drivestats.badges import BADGES, count, earned, level, progress
 from openpilot.selfdrive.drivestats.counter import ASSISTS, TAKEOVERS, Button, DriveCounter, Gear, LaneChangeState, Latest, self_driven, takeovers
 from openpilot.selfdrive.drivestats.store import KEEP, MILE, PARAM, add_drive, load
 
@@ -263,7 +263,19 @@ class TestBadges:
   def test_earned_at_the_goal(self):
     assert earned({}) == 0
     for b in BADGES:
-      assert progress(b, {b.keys[0]: b.goal * .99}) < 1 <= progress(b, {b.keys[0]: b.goal})
+      for n, goal in enumerate(b.goals):
+        short, there = {b.keys[0]: goal * b.unit * .999}, {b.keys[0]: goal * b.unit}
+        assert (level(b, short), level(b, there)) == (n, n + 1)
+        assert .99 < progress(b, short) < 1
+      assert progress(b, there) == 1
+
+  def test_count_names_the_next_goal(self):
+    turns = next(b for b in BADGES if b.icon == "square_corners")
+    assert count(turns, {"turn_clean": 3, "turn_assisted": 16}) == "19 of 25 turns, alone or together"
+    assert count(turns, {"turn_clean": 25}) == "25 of 100 turns, alone or together"
+    assert count(turns, {"turn_clean": 6000}) == "6,000 turns, alone or together"
+    assert count(BADGES[1], {"m_self": 99.9 * MILE}) == "99 of 100 miles self-driven"
+    assert count(BADGES[1], {"m_self": 140 * MILE}) == "100 miles self-driven"
 
   def test_taking_over_never_costs_a_badge(self):
     total = add_drive({"total": {}, "drives": []}, a_drive(), None)["total"]

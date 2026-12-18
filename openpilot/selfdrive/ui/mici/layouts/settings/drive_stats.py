@@ -4,7 +4,7 @@ import raylib_nb as rl
 
 from openpilot.common.constants import CV
 from openpilot.common.params import Params
-from openpilot.selfdrive.drivestats.badges import BADGES, Badge, earned, progress
+from openpilot.selfdrive.drivestats.badges import BADGES, Badge, count, earned, level, progress
 from openpilot.selfdrive.drivestats.counter import self_driven, takeovers
 from openpilot.selfdrive.drivestats.store import load
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton
@@ -112,20 +112,22 @@ class BadgeCard(Card):
 
   def __init__(self, badge: Badge, total: dict):
     super().__init__()
-    self._badge, self._progress = badge, progress(badge, total)
+    self._badge, self._level = badge, level(badge, total)
+    self._progress, self._count = progress(badge, total), count(badge, total)
     self._icon = gui_app.texture(f"icons_mici/badges/{badge.icon}.png", self.ICON, self.ICON)
 
   def _render(self, rect):
     super()._render(rect)
-    done = self._progress >= 1
-    rl.draw_texture_v(self._icon, rl.Vector2(self._rect.x + 22, self._rect.y + 24), rl.Color(255, 255, 255, 255 if done else 70))
+    rl.draw_texture_v(self._icon, rl.Vector2(self._rect.x + 22, self._rect.y + 24), rl.Color(255, 255, 255, 255 if self._level else 70))
     x = 22 + self.ICON + 20
     w = self.WIDTH - x - 24
-    self._text(self._badge.name, x, 22, w, 32, WHITE if done else GREY, FontWeight.BOLD)
-    self._text(self._badge.how, x, 62, w, 25, GREY, lines=2)
-    if done:
-      self._text("earned", x, 132, w, 25, GOLD, FontWeight.BOLD)
-    else:
+    self._text(self._badge.name, x, 22, w, 32, WHITE if self._level else GREY, FontWeight.BOLD)
+    self._text(self._count, x, 62, w, 25, GREY, lines=2)
+    if self._level:
+      levels = len(self._badge.goals) > 1
+      self._text(f"level {self._level}" if levels else "earned", x, 132, 90, 25, GOLD, FontWeight.BOLD)
+      x, w = x + 95, w - 95
+    if self._progress < 1:
       self._bar(x, 142, w, [(self._progress, GOLD)])
 
 
@@ -170,7 +172,7 @@ class DriveStatsLayoutMici(NavScroller):
 
   def _badge_cards(self) -> list[Widget]:
     total = self._stats["total"]
-    return [BadgeCard(b, total) for b in sorted(BADGES, key=lambda b: -progress(b, total))]
+    return [BadgeCard(b, total) for b in sorted(BADGES, key=lambda b: (not level(b, total), -progress(b, total)))]
 
   def show_event(self):
     super().show_event()
