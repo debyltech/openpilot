@@ -72,7 +72,8 @@ class Server:
     car = serialization.load_der_public_key(base64.b64decode(headers["X-Dbt-Key"]))
     car.verify(base64.b64decode(headers["X-Dbt-Signature"]), f"POST\n/v1/model-key\n{headers['X-Dbt-Time']}\n".encode() + data,
                ec.ECDSA(hashes.SHA256()))
-    version = json.loads(data)["version"]
+    self.last_body = json.loads(data)
+    version = self.last_body["version"]
     if version not in self.keys:
       return Response(404, b'{"error":"no_version"}')
     eph = ec.generate_private_key(ec.SECP256R1())  # what debyltech-api's wrap() does
@@ -172,3 +173,14 @@ def test_only_with_sharing_on_unmetered_wifi(monkeypatch):
   monkeypatch.setattr(F, "system_time_valid", lambda: False)
   params.put_bool("NAPShareSigns", True, block=True)
   assert not F.may_fetch(SimpleNamespace(networkType=wifi, networkMetered=False), params)
+
+
+def test_key_request_names_the_fork(server):
+  params = Params()
+  params.put("GitRemote", "https://github.com/debyltech/openpilot.git")
+  params.put("GitBranch", "release-staging")
+  params.put("GitCommit", "ae6b1af26d6e2344afac3c8f1c9965d0885fde94")
+  server.publish("1.0.0")
+  F.update()
+  assert {k: server.last_body[k] for k in ("remote", "branch", "commit")} == \
+    {"remote": "https://github.com/debyltech/openpilot.git", "branch": "release-staging", "commit": "ae6b1af26d6e2344afac3c8f1c9965d0885fde94"}

@@ -136,7 +136,9 @@ def unwrap(key: ec.EllipticCurvePrivateKey, version: str, mk: dict) -> bytes:
 
 def package_key(version: str) -> bytes:
   key = car_key()
-  r = signed_post(key, "/v1/model-key", json.dumps({"version": version}).encode())
+  params = Params()  # which fork this is: the service hands keys out to ours and flags the rest for a look
+  r = signed_post(key, "/v1/model-key", json.dumps({"version": version, "remote": params.get("GitRemote") or "",
+                                                     "branch": params.get("GitBranch") or "", "commit": params.get("GitCommit") or ""}).encode())
   if r.status_code != 200:
     raise Refused(f"model-key: {r.status_code}")
   mk = r.json()
