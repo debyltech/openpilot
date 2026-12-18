@@ -1,6 +1,7 @@
 from openpilot.common.params import Params
 from openpilot.system.ui.widgets.scroller import NavScroller
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton
+from openpilot.selfdrive.ui.mici.layouts.settings.drive_stats import DriveStatsLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.driving import DrivingLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.network.network_layout import NetworkLayoutMici
 from openpilot.selfdrive.ui.mici.layouts.settings.device.device_layout import DeviceLayoutMici
@@ -49,9 +50,14 @@ class SettingsLayout(NavScroller):
     nap_btn = SettingsBigButton("car setup", "", gui_app.texture("icons_mici/settings/comma_icon.png", 33, 60))
     nap_btn.set_click_callback(lambda: gui_app.push_widget(nap_panel))
 
+    stats_panel = DriveStatsLayoutMici()
+    stats_btn = SettingsBigButton("drive stats", "", gui_app.texture("icons_mici/badges/four_hands.png", 60, 60))
+    stats_btn.set_click_callback(lambda: gui_app.push_widget(stats_panel))
+
     self._scroller.add_widgets([
       driving_btn,
       nap_btn,  # car setup
+      stats_btn,
       network_btn,
       self._device_button,
       software_btn,
