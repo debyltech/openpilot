@@ -57,7 +57,7 @@ Built on the foundation of the [Tinkla project](https://tinkla.us/t/index) (whic
 ### Hardware Required
 
 1. **2012–2014 Tesla Model S** (pre-Autopilot, no AP ECU)
-2. **[comma 3X](https://comma.ai/shop)** (or comma 3)
+2. **[comma four](https://comma.ai/shop)** (a comma 3X may run it but is not tested; the comma 3 cannot run openpilot 1.0)
 3. **[Tesla Model S HW1 harness](https://comma.ai/shop/car-harness)** 
 4. **[Comma Pedal](https://github.com/commaai/openpilot/wiki/Comma-Pedal)** — for longitudinal (throttle/regen) control
 5. **Bosch radar** *(optional)* — for adaptive cruise with lead car following
