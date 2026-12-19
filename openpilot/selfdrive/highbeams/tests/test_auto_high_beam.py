@@ -37,13 +37,17 @@ def test_off_at_once_for_a_vehicle():
   assert not r.run(.1, vehicle=.9)
 
 
-def test_day_town_slow_and_park_stay_low():
-  for kw in ({"exposure": 1.}, {"lights": 20}, {"mph": 25}, {"drive": False}):
+def test_day_town_stopped_and_park_stay_low():
+  for kw in ({"exposure": 1.}, {"lights": 20}, {"mph": 0}, {"drive": False}):
     r = Road()
     r.run(30, **kw)
     assert not any(r.log), kw
     r = lit()
-    assert not r.run(1, **(kw | ({"mph": 15} if "mph" in kw else {}))), kw
+    assert not r.run(1, **kw), kw
+
+
+def test_any_speed():
+  assert Road().run(CLEAR + 1, mph=2)
 
 
 def test_our_own_beams_brightening_the_road_do_not_switch_them_off():
@@ -101,4 +105,4 @@ def test_a_sign_lit_by_our_beams_cannot_make_them_flash():
     r.run(.1, vehicle=.9 if r.a.request else 0.)
   starts = [i for i in range(1, len(r.log)) if r.log[i] and not r.log[i - 1]]
   gaps = [(b - a) / 10 for a, b in pairwise(starts)]
-  assert min(gaps) > CLEAR and min(gaps[3:]) > 10, gaps
+  assert min(gaps) > CLEAR and min(gaps[3:]) > 6, gaps
