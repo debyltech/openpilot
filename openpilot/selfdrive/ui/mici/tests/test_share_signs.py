@@ -142,6 +142,17 @@ class TestShareSigns(OpenpilotTestCase):
     assert gui_app.get_active_widget() is menu
     assert self.params.get("NAPShareSigns") is False
 
+  def test_auto_high_beams_is_the_last_setting_and_on(self):
+    self.params.put_bool("NAPAutoHighBeams", self.params.get_default_value("NAPAutoHighBeams"), block=True)  # as the manager does at start
+    for installed in (True, False):  # the light detector is in the add-on
+      self._fixture("monkeypatch").setattr(driving.importlib.util, "find_spec", lambda name, installed=installed: installed or None)
+      menu, items = self.open_settings()
+      menu._update_toggles()
+      item = items["auto high beams"]
+      assert item is menu._scroller.items[-1]
+      assert item._checked
+      assert item.is_visible is installed
+
   def test_settings_toggle_only_while_parked(self):
     share = self.open_settings()[1]["share sign pictures"]
     assert share.enabled

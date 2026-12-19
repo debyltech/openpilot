@@ -86,7 +86,7 @@ class SelfdriveD:
     # TODO: de-couple selfdrived with card/conflate on carState without introducing controls mismatches
     self.car_state_sock = messaging.sub_sock('carState', timeout=20)
 
-    ignore = self.sensor_packets + self.gps_packets + ['alertDebug', 'lateralManeuverPlan']
+    ignore = self.sensor_packets + self.gps_packets + ['alertDebug', 'lateralManeuverPlan', 'highBeam']
     if SIMULATION:
       ignore += ['cabinCameraState', 'managerState']
     if REPLAY:
@@ -96,7 +96,7 @@ class SelfdriveD:
                                    'carOutput', 'driverMonitoringState', 'longitudinalPlan', 'deviceMotion', 'lateralDelay',
                                    'managerState', 'vehicleParameters', 'radarState', 'lateralTorqueParameters',
                                    'controlsState', 'carControl', 'driverAssistance', 'alertDebug', 'userBookmark',
-                                   'lateralManeuverPlan'] + \
+                                   'lateralManeuverPlan', 'highBeam'] + \
                                    self.camera_packets + self.sensor_packets + self.gps_packets,
                                   ignore_alive=ignore, ignore_avg_freq=ignore,
                                   ignore_valid=ignore, frequency=int(1/DT_CTRL))
@@ -144,6 +144,7 @@ class SelfdriveD:
     self.preap_overspeed = OverspeedCheck()
     self.preap_init_engage = InitEngageLatch()
     self.green_light_helper = GreenLightHelper()
+    self.auto_high_beams = None  # highbeamd's on/off, None until its first message
 
     # Determine startup event
     self.startup_event = EventName.startup if build_metadata.openpilot.comma_remote and build_metadata.tested_channel else EventName.startupMaster
@@ -330,6 +331,13 @@ class SelfdriveD:
       if lead_depart:
         self.events.add(EventName.leadDepartChime)
 
+      # NAP: a double pull of the high-beam lever switched auto high beams
+      if self.sm.updated['highBeam']:
+        enabled = self.sm['highBeam'].enabled
+        if self.auto_high_beams is not None and enabled != self.auto_high_beams:
+          self.events.add(EventName.autoHighBeamsOn if enabled else EventName.autoHighBeamsOff)
+        self.auto_high_beams = enabled
+
       if self.CP.notCar:
         # wait for everything to init first
         if self.sm.frame > int(2. / DT_CTRL) and self.initialized:
@@ -464,10 +472,10 @@ class SelfdriveD:
     if self.big_model_active and big_failed:
       self.events.add(EventName.bigModelFailed)
 
-    # NAP: speedsignd is display only (shadow) and drivestatsd only counts; their crash must never block engagement.
-    # A dead jetlinkd only sends the drive back to the small model.
-    not_running = {p.name for p in self.sm['managerState'].processes
-                   if not p.running and p.shouldBeRunning and p.name not in ('speedsignd', 'drivestatsd', jetlink_adapter.OWNER)}
+    # NAP: speedsignd is display only (shadow), highbeamd only asks for lights and drivestatsd only counts; their crash must never block
+    # engagement. A dead jetlinkd only sends the drive back to the small model.
+    not_running = {p.name for p in self.sm['managerState'].processes if not p.running and p.shouldBeRunning and
+                   p.name not in ('speedsignd', 'highbeamd', 'drivestatsd', jetlink_adapter.OWNER)}
     if self.sm.recv_frame['managerState'] and len(not_running):
       if not_running != self.not_running_prev:
         cloudlog.event("process_not_running", not_running=not_running, error=True)

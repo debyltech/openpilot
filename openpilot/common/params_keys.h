@@ -154,6 +154,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
 
     // NAP (NotAutopilot) Pre-AP Tesla params
     {"NAPAlwaysShowMaxSpeed", {PERSISTENT, BOOL}},
+    {"NAPAutoHighBeams", {PERSISTENT, BOOL, "1"}},
     {"NAPBrakeFactor", {PERSISTENT, FLOAT, "1.0"}},
     {"NAPFollowDistance", {PERSISTENT, INT, "4"}},
     {"NAPRegenProfile", {PERSISTENT, INT, "1"}},

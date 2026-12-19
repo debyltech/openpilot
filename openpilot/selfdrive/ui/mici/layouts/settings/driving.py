@@ -1,3 +1,5 @@
+import importlib.util
+
 from openpilot.cereal import log
 
 from openpilot.system.ui.widgets.scroller import NavScroller
@@ -67,6 +69,13 @@ class DrivingLayoutMici(NavScroller):
     enable_openpilot = BigParamControl("enable openpilot", "OpenpilotEnabledToggle", toggle_callback=restart_needed_callback,
                                        description="Enable to use openpilot driver assistance.\n" +
                                                    "Disable to use your car's stock driver assistance.")
+    # Read when a drive starts; on the road a double pull of the high-beam lever switches it for that drive.
+    auto_high_beams = BigParamControl("auto high beams", "NAPAutoHighBeams",
+                                      description="High beams on dark, empty roads above 30 mph, with the lever at rest.\n" +
+                                                  "They dim for headlights and taillights ahead.\n" +
+                                                  "Pull the high-beam lever once to dim for 10 seconds,\n" +
+                                                  "twice quickly to switch it off or on for this drive.")
+    auto_high_beams.set_visible(importlib.util.find_spec("dbt_speedsign.lights") is not None)  # the light detector is in the add-on
     # Hidden (params and alert code kept; all off on the car): lane departure warnings (IsLdwEnabled), green light
     # (GreenLightAlert) and lead departure (LeadDepartAlert) chimes. Pre-AP can't hold a stop yet (no iBooster).
 
@@ -82,6 +91,7 @@ class DrivingLayoutMici(NavScroller):
       self._initial_cruise_speed,
       always_on_dm_toggle,
       enable_openpilot,
+      auto_high_beams,
     ])
 
     # Toggle lists
@@ -90,6 +100,7 @@ class DrivingLayoutMici(NavScroller):
       (NAPParamKeys.LANE_CHANGE_BLINKER, lane_change_blinker),
       ("AlwaysOnDM", always_on_dm_toggle),
       ("OpenpilotEnabledToggle", enable_openpilot),
+      ("NAPAutoHighBeams", auto_high_beams),
     )
 
     self._share_signs.set_enabled(lambda: not ui_state.started)

@@ -147,9 +147,11 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     pedalOverspeed @119;
     pedalCruiseEnabled @120;
     pedalCruiseDisabled @121;
-    jetlinkOffer @122;
-    jetlinkLinkLost @123;
-    jetlinkReady @124;
+    autoHighBeamsOn @122;
+    autoHighBeamsOff @123;
+    jetlinkOffer @124;
+    jetlinkLinkLost @125;
+    jetlinkReady @126;
 
     lowBatteryDEPRECATED @40;
     soundsUnavailableDEPRECATED @47;
@@ -2692,7 +2694,7 @@ struct Event {
     # DON'T change the ID (e.g. @107)
     # DON'T change which struct it points to
     speedSign @107 :Custom.SpeedSign;
-    customReserved1 @108 :Custom.CustomReserved1;
+    highBeam @108 :Custom.HighBeam;
     customReserved2 @109 :Custom.CustomReserved2;
     customReserved3 @110 :Custom.CustomReserved3;
     customReserved4 @111 :Custom.CustomReserved4;

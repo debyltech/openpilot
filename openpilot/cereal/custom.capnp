@@ -36,7 +36,15 @@ struct SpeedSign @0x81c2f05a394cf4af {
   }
 }
 
-struct CustomReserved1 @0xaedffd8f31e7b55d {
+# NAP highbeamd: high beams wanted or not, 10 Hz. Shadow mode: nothing switches the lights yet.
+struct HighBeam @0xaedffd8f31e7b55d {
+  request @0 :Bool;            # high beams wanted; drop it when this message stops arriving
+  enabled @1 :Bool;            # false: the driver switched it off for this drive with a double pull of the lever
+  dark @2 :Bool;
+  lights @3 :UInt8;            # bright spots above the horizon
+  vehicleProb @4 :Float32;     # the most vehicle-like light, or 1 with a lead car
+  frameId @5 :UInt32;
+  executionTime @6 :Float32;
 }
 
 struct CustomReserved2 @0xf35cc4560bbf6ec2 {

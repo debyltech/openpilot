@@ -13,6 +13,9 @@ from openpilot.system.manager.process import PythonProcess, NativeProcess, Daemo
 # without it, map limits only
 SIGN_READER = COMMA_HARDWARE and importlib.util.find_spec("dbt_speedsign") is not None
 
+# its light detector came after the sign reader: an older add-on doesn't have it
+HIGH_BEAMS = SIGN_READER and importlib.util.find_spec("dbt_speedsign.lights") is not None
+
 WEBCAM = os.getenv("USE_WEBCAM") is not None
 
 def driverview(started: bool, params: Params, CP: car.CarParams) -> bool:
@@ -74,6 +77,9 @@ def speed_limit_sign(started: bool, params: Params, CP: car.CarParams) -> bool:
 def speed_sign_camera(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started and speed_limits(params) > 0 and params.get_bool("NAPShareSigns")
 
+def auto_high_beams(started: bool, params: Params, CP: car.CarParams) -> bool:
+  return started and params.get_bool("NAPAutoHighBeams")
+
 def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return not started
 
@@ -109,6 +115,7 @@ procs = [
   NativeProcess("mapd", "openpilot/third_party/mapd", ["env", "USE_MSGQ_PREFIX=true", "./mapd"], speed_limit_sign,
                 enabled=COMMA_HARDWARE),
   PythonProcess("speedsignd", "dbt_speedsign.speedsignd", speed_sign_camera, enabled=SIGN_READER),
+  PythonProcess("highbeamd", "openpilot.selfdrive.highbeams.highbeamd", auto_high_beams, enabled=HIGH_BEAMS),
   # with sharing off too: it deletes the waiting pictures and carries out NAPDeleteSigns
   PythonProcess("signuploadd", "dbt_speedsign.signuploadd", only_offroad, enabled=SIGN_READER),
   PythonProcess("fetcherd", "openpilot.system.dbt_addon.fetcherd", only_offroad, enabled=COMMA_HARDWARE),

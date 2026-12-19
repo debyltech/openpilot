@@ -1186,6 +1186,14 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 2.),
   },
 
+  EventName.autoHighBeamsOn: {
+    ET.PERMANENT: NormalPermanentAlert("Auto High Beams On", duration=2.),
+  },
+
+  EventName.autoHighBeamsOff: {
+    ET.PERMANENT: NormalPermanentAlert("Auto High Beams Off", duration=2.),
+  },
+
   EventName.userBookmark: {
     ET.PERMANENT: NormalPermanentAlert("Bookmark Saved", duration=1.5),
   },

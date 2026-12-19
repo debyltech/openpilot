@@ -10,6 +10,7 @@ Documentation for contributors working on NotAutopilot. These are NAP-specific �
 - **[engagement.md](engagement.md)** — stalk FSM, pedal-vs-no-pedal engagement paths, brake behavior
 - **[openpilot-1.0.md](openpilot-1.0.md)** — what openpilot 1.0 changed for NAP: always-on model speed, safety copies, cereal ids, install
 - **[drive-stats.md](drive-stats.md)** — drive statistics and badges: what counts as self-driven, a takeover, a turn, and why
+- **[auto-high-beams.md](auto-high-beams.md)** — when high beams are asked for, the lever, how they could be switched, test results
 
 ## Layout
 
