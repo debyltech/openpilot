@@ -25,6 +25,7 @@ CARD_TEXT1_SCALE = 0.7
 CARD_TEXT2_SCALE = 0.85
 ALERT_TITLE_LETTER_SPACING = -0.02
 ALERT_TITLE_MIN_FONT = 64
+ALERT_TEXT2_LETTER_SPACING = 0.025
 
 ALERT_FONT_SMALL = 66 - 50
 ALERT_FONT_BIG = 88 - 40
@@ -62,6 +63,14 @@ def is_card(alert: Alert | None) -> bool:
   return alert is not None and alert.size in (AlertSize.small, AlertSize.mid) and alert.status != AlertStatus.critical
 
 
+def fit_words(weight: FontWeight, text: str, font_size: int, letter_spacing: float, width: float) -> int:
+  """NAP: shrink the font until the longest word fits, so wrapping never splits a word ("changin g")."""
+  font = gui_app.font(weight)
+  while font_size > 20 and any(measure_text_cached(font, w, font_size, font_size * letter_spacing).x > width for w in text.split()):
+    font_size -= 1
+  return font_size
+
+
 class AlertRenderer(Widget):
   def __init__(self, alert_source: Callable[[], Alert | None] | None = None):
     super().__init__()
@@ -71,7 +80,7 @@ class AlertRenderer(Widget):
     self._alert_text1_label = UnifiedLabel(text="", font_size=ALERT_FONT_BIG, font_weight=FontWeight.DISPLAY, line_height=0.86,
                                            letter_spacing=ALERT_TITLE_LETTER_SPACING)
     self._alert_text2_label = UnifiedLabel(text="", font_size=ALERT_FONT_SMALL, font_weight=FontWeight.ROMAN, line_height=0.86,
-                                           letter_spacing=0.025)
+                                           letter_spacing=ALERT_TEXT2_LETTER_SPACING)
 
     self._prev_alert: Alert | None = None
     self._text_gen_time = 0
@@ -269,6 +278,7 @@ class AlertRenderer(Widget):
       while font_size > ALERT_TITLE_MIN_FONT and \
             measure_text_cached(font, alert_text1, font_size, font_size * ALERT_TITLE_LETTER_SPACING).x > alert_layout.text_rect.width:
         font_size -= 2
+    font_size = fit_words(FontWeight.DISPLAY, alert_text1, font_size, ALERT_TITLE_LETTER_SPACING, alert_layout.text_rect.width)
 
     color = rl.Color(255, 255, 255, int(255 * 0.9 * self._alpha_filter.x))
 
@@ -305,6 +315,7 @@ class AlertRenderer(Widget):
         small_font_size = 40
       if self.card:
         small_font_size = int(small_font_size * CARD_TEXT2_SCALE)
+      small_font_size = fit_words(FontWeight.ROMAN, alert_text2, small_font_size, ALERT_TEXT2_LETTER_SPACING, alert_layout.text_rect.width)
       text_rect2 = rl.Rectangle(
         alert_layout.text_rect.x,
         last_line_h,
