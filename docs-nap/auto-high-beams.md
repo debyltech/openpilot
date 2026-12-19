@@ -1,11 +1,10 @@
 # Auto high beams (SCRUM-285)
 
-**Shadow mode: `highbeamd` publishes what it would do (`highBeam`), nothing switches the lights yet.**
-
 | Piece | Where |
 |---|---|
 | Rules (pure, tested) | `openpilot/selfdrive/highbeams/auto_high_beam.py` |
 | Process, onroad, 10 Hz, CPU only | `highbeams/highbeamd.py` |
+| Switching | `controlsd` (`CC.highBeam`) -> `carcontroller.py` (0x561, to the panda only) -> `tesla_preap.h` `preap_high_beams` |
 | Light detector | the private add-on, `dbt_speedsign/lights.py`; without it there is no process and no setting |
 | Setting | settings > driving > **auto high beams**, last item, on by default (`NAPAutoHighBeams`) |
 
@@ -33,5 +32,6 @@ It is read from the car's own stalk message (`carState.highBeamStalkState`), nev
 - `DAS_bodyControls` (0x3E9): the blinker request works, the beam decision is ignored, both ways.
 - A copy of each real `STW_ACTN_RQ` (0x45) with only `HiBmLvr_Stat` set to 1 and a new counter and CRC turns them on, and they are
   off within 0.1 s of stopping. It must follow the real frame within a few ms; 50 ms late, they were off half the time.
-- So the panda has to send it, from its receive hook. openpilot's 100 Hz loop is too slow. Not built.
+- So the panda sends it, from its receive hook: openpilot's 100 Hz loop is too slow. Only with a request under 0.3 s old, in Drive,
+  and with the high-beam and cruise levers at rest. Everything else in the copy is what the driver does. If openpilot stops, low beams.
 - `BC_status` (0x30A) bit 3 is the real beam status.

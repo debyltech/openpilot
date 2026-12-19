@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """highbeamd: asks for high beams on a dark, clear road (docs-nap/auto-high-beams.md). The detector is in the private add-on.
 
-Shadow mode: it only publishes highBeam, nothing switches the lights yet. Runs on the CPU at 10 Hz. selfdrived ignores
-this process; whoever acts on the request must drop it as soon as highBeam stops arriving.
+controlsd passes the request on to the panda, which switches the lights, and drops it when highBeam stops arriving.
+Runs on the CPU at 10 Hz; selfdrived ignores this process.
 """
 import os
 import time
