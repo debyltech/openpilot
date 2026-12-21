@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import threading
 
 import numpy as np
 import requests
@@ -51,8 +52,12 @@ class RouteEngine:
     self.reroute_counter = 0
 
     self.mapbox_token = os.environ.get("MAPBOX_TOKEN")
-    self.api = Api(self.params.get("DongleId")) if self.mapbox_token is None else None
-    self.mapbox_host = "https://api.mapbox.com" if self.mapbox_token is not None else API_HOST.rstrip('/') + '/v1/nav'
+    self.nav_server = self.params.get("NAPNavServer")  # NAP: our own server, for directions and the destination set on the car's screen
+    self.headers = {'Authorization': f'Bearer {self.params.get("NAPNavToken")}'} if self.nav_server else None
+    self.was_enabled = False
+    self.fetcher = None
+    self.api = Api(self.params.get("DongleId")) if self.mapbox_token is None and not self.nav_server else None
+    self.mapbox_host = self.nav_server or ("https://api.mapbox.com" if self.mapbox_token is not None else API_HOST.rstrip('/') + '/v1/nav')
 
   def update(self):
     self.sm.update(0)
@@ -62,6 +67,12 @@ class RouteEngine:
       gps = self.sm[source]
       self.last_position, self.last_bearing = (gps.longitude, gps.latitude), gps.bearingDeg
     route = self.route
+    if self.nav_server:
+      enabled = self.sm['selfdriveState'].enabled
+      if enabled and not self.was_enabled and (self.fetcher is None or not self.fetcher.is_alive()):
+        self.fetcher = threading.Thread(target=self.fetch_destination, daemon=True)  # reading the car can take 30 s
+        self.fetcher.start()
+      self.was_enabled = enabled
     try:
       self.recompute_route(gps_ok=source is not None)
       self.send_instruction()
@@ -70,6 +81,19 @@ class RouteEngine:
     # mapsd dedupes repeats, so a periodic resend is how a restarted mapsd gets the route
     if self.route is not route or self.sm.frame % ROUTE_RESEND_PERIOD == 0:
       self.send_route()
+
+  def fetch_destination(self):
+    """On engaging, take over the route running on the car's screen. Any failure changes nothing and shows nothing."""
+    try:
+      resp = requests.get(self.nav_server + '/destination', headers=self.headers, timeout=(5, 45))
+      resp.raise_for_status()
+      destination = resp.json()
+    except requests.exceptions.RequestException:
+      return
+    if not destination:
+      self.params.remove("NavDestination")
+    elif destination != self.params.get("NavDestination"):
+      self.params.put("NavDestination", destination, block=True)
 
   def recompute_route(self, gps_ok: bool):
     if self.last_position is None:
@@ -120,7 +144,7 @@ class RouteEngine:
     coords_str = ';'.join(f'{lon},{lat}' for lon, lat in (self.last_position, destination))
     url = self.mapbox_host + '/directions/v5/mapbox/driving-traffic/' + coords_str
     try:
-      resp = requests.get(url, params=params, timeout=10)
+      resp = requests.get(url, params=params, headers=self.headers, timeout=10)
       if resp.status_code != 200:
         cloudlog.event("API request failed", status_code=resp.status_code, text=resp.text, error=True)
       resp.raise_for_status()
@@ -137,6 +161,8 @@ class RouteEngine:
     except requests.exceptions.RequestException:
       cloudlog.exception("failed to get route")
       self.clear_route()
+      if self.nav_server:
+        self.params.remove("NavDestination")  # hides the panel; the next engagement asks again
 
   def send_instruction(self):
     msg = messaging.new_message('navInstruction', valid=True)
@@ -212,7 +238,7 @@ class RouteEngine:
 
 def main():
   pm = messaging.PubMaster(['navInstruction', 'navRoute'])
-  sm = messaging.SubMaster(['gpsLocation', 'gpsLocationExternal'])
+  sm = messaging.SubMaster(['gpsLocation', 'gpsLocationExternal', 'selfdriveState'])
 
   rk = Ratekeeper(1.0)
   route_engine = RouteEngine(sm, pm)

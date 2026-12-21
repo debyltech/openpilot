@@ -475,7 +475,7 @@ class SelfdriveD:
     # NAP: speedsignd is display only (shadow), highbeamd only asks for lights and drivestatsd only counts; their crash must never block
     # engagement. A dead jetlinkd only sends the drive back to the small model.
     not_running = {p.name for p in self.sm['managerState'].processes if not p.running and p.shouldBeRunning and
-                   p.name not in ('speedsignd', 'highbeamd', 'drivestatsd', jetlink_adapter.OWNER)}
+                   p.name not in ('speedsignd', 'highbeamd', 'drivestatsd', 'navd', 'mapsd', jetlink_adapter.OWNER)}
     if self.sm.recv_frame['managerState'] and len(not_running):
       if not_running != self.not_running_prev:
         cloudlog.event("process_not_running", not_running=not_running, error=True)

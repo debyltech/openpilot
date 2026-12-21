@@ -159,6 +159,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"NAPFollowDistance", {PERSISTENT, INT, "4"}},
     {"NAPRegenProfile", {PERSISTENT, INT, "1"}},
     {"NAPDriveStats", {PERSISTENT | DONT_LOG, JSON}},  // drivestatsd; stays on the device, so not in the logs either
+    {"NAPNavServer", {PERSISTENT, STRING}},  // our own nav server's URL; unset: comma's
+    {"NAPNavToken", {PERSISTENT | DONT_LOG, STRING}},
     {"NAPForcePreAP", {PERSISTENT, BOOL, "1"}},
     {"NAPiBoosterEnabled", {PERSISTENT, BOOL}},
     {"NAPPedalCalibDone", {PERSISTENT, BOOL}},

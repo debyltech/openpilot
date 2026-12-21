@@ -355,6 +355,48 @@ class TestRouteEngine(unittest.TestCase):
     self.engine.send_instruction()
     self.assertFalse(self.last_message('navInstruction').valid)
 
+  def test_own_server(self):
+    self.values.update(NAPNavServer='https://server', NAPNavToken='secret')
+    del self.values['NavDestination']
+    engine = route_engine(self.sm, self.pm, self.values)
+    engine.params.put.side_effect = lambda key, value, block: self.values.__setitem__(key, value)
+    gps, car = self.sm.__getitem__.return_value, SimpleNamespace(enabled=False)
+    self.sm.__getitem__.side_effect = lambda service: car if service == 'selfdriveState' else gps
+    self.sm.frame = 1
+    destination = {'latitude': 0, 'longitude': 0.003}
+    reply = MagicMock(**{'json.return_value': destination})
+
+    def drive(enabled, *replies):
+      """One update, its server request, and the update after it; returns what was asked."""
+      car.enabled = enabled
+      with patch('requests.get', side_effect=replies) as get:
+        engine.update()
+        if engine.fetcher is not None:
+          engine.fetcher.join()
+        engine.update()
+      self.assertTrue(all(c.kwargs['headers'] == {'Authorization': 'Bearer secret'} for c in get.call_args_list))
+      return [c.args[0].removeprefix('https://server') for c in get.call_args_list]
+
+    self.assertEqual(drive(False), [])
+    self.assertEqual(drive(True, requests.ConnectionError), ['/destination'])  # engaged offline: nothing happens
+    self.assertNotIn('NavDestination', self.values)
+    self.assertEqual(drive(True), [])  # still engaged: not asked again
+    drive(False)
+    self.assertEqual(drive(True, reply, self.response), ['/destination', '/directions/v5/mapbox/driving-traffic/0,0;0.003,0'])
+    self.assertEqual(self.values['NavDestination'], destination)
+    drive(False)
+    drive(True, requests.ConnectionError)
+    self.assertIsNotNone(engine.route)  # offline later: the route stays
+    drive(False)
+    reply.json.return_value = {}
+    drive(True, reply)  # the trip was ended on the car's screen
+    self.assertIsNone(engine.route)
+    self.assertNotIn('NavDestination', self.values)
+    drive(False)
+    reply.json.return_value, engine.recompute_hold = destination, 0
+    drive(True, reply, requests.ConnectionError)  # a destination but no directions: the panel must not wait for a route
+    self.assertNotIn('NavDestination', self.values)
+
   def test_gps_source(self):
     fixes = {'gpsLocation': SimpleNamespace(hasFix=True, latitude=1, longitude=1, bearingDeg=180),
              'gpsLocationExternal': SimpleNamespace(hasFix=True, latitude=2, longitude=2, bearingDeg=0)}
