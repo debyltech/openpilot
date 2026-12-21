@@ -10,14 +10,14 @@
 
 ## When
 
-High beams are wanted after 2 s of all of these, and dropped as soon as one ends:
+High beams are wanted after 3 s of all of these, and dropped as soon as one ends:
 - in Drive and moving (1 mph)
 - dark: the camera exposure, with a lower limit once dark, so our own high beams can't end it
 - no more than 12 bright spots above the horizon (a lit street)
 - no vehicle light in 2 of the last 3 pictures, and no lead car from the driving model
 - the high-beam lever at rest
 
-**No flashing.** They never come back sooner than 2 s after going off. A detection within 2.5 s of switching on doubles the next wait, up
+**No flashing.** They never come back sooner than 3 s after going off. A detection within 2.5 s of switching on doubles the next wait, up
 to 6 s, so a sign lit by our own beams can at worst bring them on every 6 s.
 
 ## The lever
