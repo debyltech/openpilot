@@ -244,6 +244,18 @@ class NAPLayoutMici(NavScroller):
     epas_btn = BigButton("epas firmware", "open")
     epas_btn.set_click_callback(lambda: gui_app.push_widget(EPASLayoutMici()))
 
+    # Jetlink: comma's big model on a Mac, PC, Jetson (usb) or iPhone on the comma's USB-C port; the comma then runs
+    # on its own power port only (the boot script cuts the USB-C draw), so a change takes a reboot
+    jetlink = BigMultiValueParamToggle(
+      "jetlink",
+      "JetlinkLink",
+      values=[0, 1, 2],
+      labels=["off", "usb", "iphone"],
+      default_value=0,
+      toggle_callback=_reboot_on_toggle,
+    )
+    jetlink.set_enabled(ui_state.is_offroad)
+
     self._scroller.add_widgets([
       pedal_enabled,
       gas_override,
@@ -252,6 +264,7 @@ class NAPLayoutMici(NavScroller):
       pedal_can_bus,
       radar_settings_btn,
       epas_btn,
+      jetlink,
     ])
 
 

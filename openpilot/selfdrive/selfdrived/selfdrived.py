@@ -14,6 +14,7 @@ from msgq.visionipc import VisionIpcClient
 from openpilot.common.params import Params
 from openpilot.common.realtime import config_realtime_process, Priority, Ratekeeper, DT_CTRL
 from openpilot.common.swaglog import cloudlog
+from openpilot import jetlink_adapter
 from openpilot.common.gps import get_gps_location_service
 
 from openpilot.selfdrive.car.car_events import CarEvents
@@ -106,6 +107,7 @@ class SelfdriveD:
     self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
     self.chestnut_loading = self.params.get_bool("ChestnutLoading")
     self.chestnut_active = self.params.get("ChestnutActive")
+    self.jetlink_swaps = jetlink_adapter.hooks().swap_events(DT_CTRL)  # None with no usable jetlink
     openpilot_enabled = self.params.get_bool("OpenpilotEnabledToggle")
 
     car_recognized = self.CP.brand != 'mock'
@@ -190,6 +192,19 @@ class SelfdriveD:
       self.big_model_active = True
     if not self.enabled and not model_unavailable:
       self.big_model_active = False
+
+    if self.jetlink_swaps is not None:
+      model_ok = self.sm.alive['modelV2'] and self.sm.valid['modelV2']
+      # in control: Stock.engaged()'s rule as selfdrived sees it
+      flags = self.jetlink_swaps.update(model_ok, model_ok and self.sm['modelV2'].big, self.enabled or self.active)
+      if flags.no_entry:
+        self.events.add(EventName.bigModelLoading)  # no engaging for the second after a swap
+      if flags.offer:
+        self.events.add(EventName.jetlinkOffer)
+      if flags.link_lost:
+        self.events.add(EventName.jetlinkLinkLost)
+      if flags.chime:
+        self.events.add(EventName.jetlinkReady)
 
     if self.sm.recv_frame['lateralManeuverPlan'] > 0:
       self.events.add(EventName.lateralManeuver)
@@ -449,8 +464,10 @@ class SelfdriveD:
     if self.big_model_active and big_failed:
       self.events.add(EventName.bigModelFailed)
 
-    # NAP: speedsignd is display only (shadow) and drivestatsd only counts; their crash must never block engagement
-    not_running = {p.name for p in self.sm['managerState'].processes if not p.running and p.shouldBeRunning and p.name not in ('speedsignd', 'drivestatsd')}
+    # NAP: speedsignd is display only (shadow) and drivestatsd only counts; their crash must never block engagement.
+    # A dead jetlinkd only sends the drive back to the small model.
+    not_running = {p.name for p in self.sm['managerState'].processes
+                   if not p.running and p.shouldBeRunning and p.name not in ('speedsignd', 'drivestatsd', jetlink_adapter.OWNER)}
     if self.sm.recv_frame['managerState'] and len(not_running):
       if not_running != self.not_running_prev:
         cloudlog.event("process_not_running", not_running=not_running, error=True)
@@ -481,7 +498,8 @@ class SelfdriveD:
     has_disable_events = self.events.contains(ET.NO_ENTRY) and (self.events.contains(ET.SOFT_DISABLE) or self.events.contains(ET.IMMEDIATE_DISABLE))
     no_system_errors = (not has_disable_events) or (len(self.events) == num_events)
     warmup_sec = 5.
-    big_model_settling = self.big_model_loading or time.monotonic() < self.big_model_ready_t + warmup_sec
+    big_model_settling = self.big_model_loading or time.monotonic() < self.big_model_ready_t + warmup_sec \
+      or (self.jetlink_swaps is not None and self.jetlink_swaps.settling)
     if not self.sm.all_checks() and no_system_errors and not big_model_settling:  # the load holds modelV2 and friends back on purpose
       if not self.sm.all_alive():
         self.events.add(EventName.commIssue)

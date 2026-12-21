@@ -40,6 +40,10 @@
     "text": "Chestnut update failed. Check the USB cable.",
     "severity": 0
   },
+  "Offroad_JetlinkUnavailable": {
+    "text": "Jetlink unavailable: %1",
+    "severity": 0
+  },
   "Offroad_ChestnutUsbSlow": {
     "text": "Chestnut USB link is slow. Check the USB cable. The current speed is %1.",
     "severity": 0

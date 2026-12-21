@@ -1081,6 +1081,27 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.HIGH, VisualAlert.none, AudibleAlert.disengage, 0.8),
   },
 
+  # Jetlink (openpilot/jetlink_adapter.py): the big model on a computer on the USB-C port joins and leaves mid-drive
+  EventName.jetlinkOffer: {
+    ET.PERMANENT: NormalPermanentAlert("Big Model Ready", "Disengage and engage again to use it", duration=1.),
+  },
+
+  EventName.jetlinkLinkLost: {
+    ET.PERMANENT: Alert(
+      "Big Model Lost",
+      "The small model drives on",
+      AlertStatus.normal, AlertSize.mid,
+      Priority.MID, VisualAlert.none, AudibleAlert.prompt, 1.),
+  },
+
+  EventName.jetlinkReady: {
+    ET.PERMANENT: Alert(
+      "Big Model Driving",
+      "",
+      AlertStatus.normal, AlertSize.small,
+      Priority.LOW, VisualAlert.none, AudibleAlert.prompt, 1.),
+  },
+
   # Co-op braking: a brake press while openpilot was slowing pauses pedal long; lifting off resumes.
   EventName.coopBrakePaused: {
     ET.PERMANENT: Alert(

@@ -76,6 +76,9 @@ function launch {
   ln -sfn rednose_repo/rednose rednose
   ln -sfn teleoprtc_repo/teleoprtc teleoprtc
   ln -sfn tinygrad_repo/tinygrad tinygrad
+  ln -sfn jetlink_repo/jetlink jetlink
+  # with the Jetlink link on, the comma must not draw power from its USB-C port (the host is on it)
+  [ -f /AGNOS ] && sudo -n bash jetlink/comma/jetlink-root.sh boot /data/params/d/JetlinkLink &
 
   # hardware specific init
   if [ -f /AGNOS ]; then

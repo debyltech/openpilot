@@ -147,6 +147,9 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     pedalOverspeed @119;
     pedalCruiseEnabled @120;
     pedalCruiseDisabled @121;
+    jetlinkOffer @122;
+    jetlinkLinkLost @123;
+    jetlinkReady @124;
 
     lowBatteryDEPRECATED @40;
     soundsUnavailableDEPRECATED @47;
