@@ -55,6 +55,9 @@ SPEED_FLOOR_PLAN_DROP = 2.0  # m/s under v_ego within the model's 10 s plan
 SPEED_FLOOR_LAT_ACCEL, SPEED_FLOOR_CURVE_TIME = 1.5, 8.0
 # The road must look clear this long; one frame with a reason ends it. At 1 s it sped up between two sightings of a stop (104 t=804)
 SPEED_FLOOR_FRAMES = int(3.0 / DT_MDL)
+# A reason seen this briefly (a far lead or a gentle bend flickering, 48 in a 50 on 128 11:58) takes back this much of the wait, not all
+SPEED_FLOOR_BLIP_FRAMES = int(0.5 / DT_MDL)
+SPEED_FLOOR_BLIP_WAIT = int(1.0 / DT_MDL)
 SPEED_FLOOR_ACCEL_MAX = 0.5  # m/s^2, back up to the floor
 # Co-op launch (pre-AP): regen can't hold a stop, so lifting off the brake at a standstill is the driver's go. The model
 # often keeps shouldStop with ~0 accel there (2 of 3 launches on 2026-11-28 sat until a gas tap), so for the launch it
@@ -97,6 +100,7 @@ class LongitudinalPlanner:
     self.launch_frames = 0
     self.follow_hold_frames = 0
     self.speed_floor_frames = 0
+    self._speed_floor_reason_frames = 0
     self._coop_paused_prev = False
     self._used_e2e = True
 
@@ -241,7 +245,13 @@ class LongitudinalPlanner:
              and not self.ahead.limit and v_ego > SPEED_FLOOR_MIN_SPEED and not (cs.leftBlinker or cs.rightBlinker)
              and not lead and not curve and not should_stop_e2e and a_e2e > SPEED_FLOOR_MODEL_ACCEL
              and len(model.velocity.x) > 0 and min(model.velocity.x) >= v_ego - SPEED_FLOOR_PLAN_DROP)
-    self.speed_floor_frames = self.speed_floor_frames + 1 if clear else 0
+    if clear:
+      self.speed_floor_frames = min(self.speed_floor_frames + 1, SPEED_FLOOR_FRAMES)
+      self._speed_floor_reason_frames = 0
+    else:
+      self._speed_floor_reason_frames += 1
+      blip = self._speed_floor_reason_frames <= SPEED_FLOOR_BLIP_FRAMES and not should_stop_e2e and a_e2e > SPEED_FLOOR_MODEL_ACCEL
+      self.speed_floor_frames = min(self.speed_floor_frames, SPEED_FLOOR_FRAMES - SPEED_FLOOR_BLIP_WAIT) if blip else 0
     if self.speed_floor_frames < SPEED_FLOOR_FRAMES:
       return -np.inf
     jerk = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS)

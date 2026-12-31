@@ -16,7 +16,7 @@ What changed for the pre-AP port when NAP moved from v0.11.2 to openpilot 1.0 (b
   speed limit (camera sign or map, never the assumed 30; the set speed if that's lower), but goes under it only for a
   reason: a car, a stop, braking over 0.5 m/s², a curve (over 1.5 m/s² sideways at the floor speed), a blinker, a yellow
   "limit ahead" sign, or a plan that drops more than 2 m/s. One frame with a reason gives the model full control back; the
-  floor returns after 3 s of clear road.
+  floor returns after 3 s of clear road, or 1 s if the reason only flickered (under 0.5 s: a far lead, a gentle bend).
 
 ## Lateral
 

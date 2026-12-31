@@ -6,7 +6,7 @@ from openpilot.common.realtime import DT_MDL
 
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalPlanSource
 from openpilot.selfdrive.controls.lib.longitudinal_planner import (FOLLOW_HOLD_ACCEL_MAX, FOLLOW_HOLD_FRAMES, SPEED_FLOOR_ACCEL_MAX,
-                                                                   SPEED_FLOOR_FRAMES, LongitudinalPlanner)
+                                                                   SPEED_FLOOR_BLIP_FRAMES, SPEED_FLOOR_BLIP_WAIT, SPEED_FLOOR_FRAMES, LongitudinalPlanner)
 from openpilot.selfdrive.controls.lib.speed_limit import Source
 from openpilot.selfdrive.controls.tests.test_tesla_preap_following import _make_planner_inputs, _make_preap_params
 from openpilot.selfdrive.modeld.constants import ModelConstants
@@ -237,7 +237,9 @@ def test_with_a_reason_the_model_goes_under_the_limit_at_once(reason):
   assert planner.output_a_target > 0
   REASONS[reason](sm)
   _, a_target = _run(planner, sm, 1)
-  assert planner.speed_floor_frames == 0 and a_target < -0.29
+  assert planner.speed_floor_frames < SPEED_FLOOR_FRAMES and a_target < -0.29
+  _run(planner, sm, SPEED_FLOOR_BLIP_FRAMES)
+  assert planner.speed_floor_frames == 0  # it lasts: the full wait afterwards
 
 
 def test_slowed_for_a_bend_the_floor_does_not_push_back_up():
@@ -247,6 +249,29 @@ def test_slowed_for_a_bend_the_floor_does_not_push_back_up():
   sm['modelV2'].orientationRate.z = [1.2 / v] * len(ModelConstants.T_IDXS)  # a calm 1.2 m/s^2 at 25, 1.8 at 30
   _run(planner, sm, SPEED_FLOOR_FRAMES + 40)
   assert planner.speed_floor_frames == 0 and planner.output_a_target < -0.3
+
+
+@pytest.mark.parametrize("frames, back_after", [(4, SPEED_FLOOR_BLIP_WAIT), (SPEED_FLOOR_BLIP_FRAMES + 1, SPEED_FLOOR_FRAMES)])
+def test_a_flicker_ends_the_push_but_not_the_whole_wait(frames, back_after):
+  planner, sm = _clear_road(44, a_model=0.0)
+  _run(planner, sm, SPEED_FLOOR_FRAMES + 20)
+  sm['modelV2'].leadsV3[0].prob = 0.5  # a far lead, there and gone (128 11:58)
+  _run(planner, sm, 1)
+  assert planner.output_a_target <= 1e-6  # at once
+  _run(planner, sm, frames - 1)
+  sm['modelV2'].leadsV3[0].prob = 0.0
+  _run(planner, sm, back_after - 1)
+  assert planner.output_a_target <= 1e-6
+  _run(planner, sm, 5)
+  assert planner.output_a_target > 0
+
+
+def test_flickering_all_the_time_never_lets_the_floor_push():
+  planner, sm = _clear_road(44, a_model=0.0)
+  for i in range(400):
+    sm['modelV2'].leadsV3[0].prob = 0.5 if i % 10 == 0 else 0.0
+    _run(planner, sm, 1)
+    assert planner.output_a_target <= 1e-6
 
 
 @pytest.mark.parametrize("change", ["no limit", "assumed limit", "yellow sign ahead", "slow", "other car"])
