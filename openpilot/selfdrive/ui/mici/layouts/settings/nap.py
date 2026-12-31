@@ -253,8 +253,12 @@ class NAPLayoutMici(NavScroller):
       labels=["off", "usb", "iphone"],
       default_value=0,
       toggle_callback=_reboot_on_toggle,
+      # ADB and Jetlink can't share the USB-C port
+      select_callback=lambda option: option != "off" and ui_state.params.put_bool("AdbEnabled", False),
     )
     jetlink.set_enabled(ui_state.is_offroad)
+    self._jetlink_status = BigButton("jetlink status", "")
+    self._jetlink_status.set_visible(lambda: ui_state.jetlink is not None)
 
     self._scroller.add_widgets([
       pedal_enabled,
@@ -265,7 +269,13 @@ class NAPLayoutMici(NavScroller):
       radar_settings_btn,
       epas_btn,
       jetlink,
+      self._jetlink_status,
     ])
+
+  def _update_state(self):
+    super()._update_state()
+    if (status := ui_state.jetlink) is not None:
+      self._jetlink_status.set_value(status.reason or (status.progress or {}).get("msg") or status.phase)
 
 
 class EPASLayoutMici(NavScroller):

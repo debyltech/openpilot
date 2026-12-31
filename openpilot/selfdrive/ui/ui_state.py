@@ -9,6 +9,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
 from openpilot.common.realtime import drop_realtime
 from openpilot.common.swaglog import cloudlog
+from openpilot import jetlink_adapter
 from openpilot.selfdrive.ui.lib.prime_state import PrimeState
 from openpilot.selfdrive.ui.radar.bosch_status import BoschRadarMonitor, BoschRadarStatus
 from openpilot.selfdrive.ui.lib.notifications import Notifications
@@ -110,6 +111,7 @@ class UIState:
     self.usb_disconnected_ts: float | None = None
     self.usb_unknown: bool = False
     self.chestnut_state = ChestnutState.DISCONNECTED
+    self.jetlink = None  # Jetlink's status snapshot while its link is on (jetlink/openpilot/status.py), else None
     self.started: bool = False
     self.ignition: bool = False
     self.recording_audio: bool = False
@@ -234,7 +236,8 @@ class UIState:
       if self.started:
         self._started_frame = self.sm.frame
         self.started_time = time.monotonic()
-        self.chestnut_present = self.sm["deviceState"].chestnutPresent or (self.chestnut_compiled and self.usb_connected and not usb_host_connected())
+        self.chestnut_present = self.sm["deviceState"].chestnutPresent or (self.chestnut_compiled and self.usb_connected and not usb_host_connected()
+                                                                                    and not jetlink_adapter.link_on())
 
       for callback in self._offroad_transition_callbacks:
         callback()
@@ -242,6 +245,14 @@ class UIState:
       self._started_prev = self.started
 
   def _update_chestnut_state(self) -> None:
+    jetlink = self.jetlink
+    if jetlink is not None and jetlink.enabled:  # no chestnut fitted: the icon shows the link's big model
+      running_big = self.sm.alive["modelV2"] and self.sm["modelV2"].big
+      icon = jetlink.icon(self.started, self.received_since_started("modelV2"), running_big, jetlink.running or "none")
+      # "waiting": ready, but the driver has to disengage once to switch; the jetlinkOffer alert says so
+      self.chestnut_state = ChestnutState.READY if icon == "waiting" else ChestnutState(icon)
+      return
+
     detected = self.sm["deviceState"].chestnutPresent
     if not self.started:
       self.chestnut_present = detected
@@ -302,6 +313,9 @@ class UIState:
         self.usb_connected = False
         self.usb_connected_ts = None
         self.usb_unknown = False
+    self.jetlink = jetlink_adapter.hooks().status() if jetlink_adapter.link_on() else None
+    if self.jetlink is not None and self.jetlink.enabled:
+      self.usb_unknown = self.usb_connected and not self.jetlink.present  # a cable with no Jetlink on it (yet)
     # Raw key, not an import of NAPParamKeys (Tesla-pre-AP-specific): this file reads settings by literal key.
     self.always_show_max_speed = self.params.get_bool("NAPAlwaysShowMaxSpeed")
     self.speed_limit_sign = (self.params.get("NAPSpeedLimits", return_default=True) or 0) > 0
