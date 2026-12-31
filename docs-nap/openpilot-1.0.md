@@ -18,6 +18,14 @@ What changed for the pre-AP port when NAP moved from v0.11.2 to openpilot 1.0 (b
   "limit ahead" sign, or a plan that drops more than 2 m/s. One frame with a reason gives the model full control back; the
   floor returns after 3 s of clear road.
 
+## Lateral
+
+- **Shorter steering delay at low speed** (pre-AP, `get_lat_delay` in `modeld.py`, 2026-12-31): 0.28 s up to 35 mph, blending to
+  lagd's learned value (0.44 s) by 50. Hands off in curves the car follows the command in 0.23-0.32 s at every speed; lagd drops
+  most stretches with curves as unsure and learns from small corrections, which lag more. With 0.44 s the model turned into
+  sharp curves early. On replayed video the real model asks for the same turn about 1 m later, so it's part of the
+  inside-hugging, not all of it: on one uphill left the driver turns in 12-16 m later than the model.
+
 ## cereal
 
 - `OnroadEvent`: `pedalCruiseEnabled` @105 → **@120**, `pedalCruiseDisabled` @106 → **@121** (upstream took 105/106).

@@ -52,8 +52,19 @@ SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')
 # reads the plan that much further ahead to make up the lag. Watch quick curves and S-bends for late steering.
 LAT_SMOOTH_SECONDS = 0.1
 LONG_SMOOTH_SECONDS = 0.3
+# Pre-AP: in curves the car follows the wheel command in 0.23-0.32 s at any speed (Dec 2026 drives, hands off), but lagd learns
+# 0.44 s: it drops most stretches with curves as unsure and keeps the small, slower corrections. Looking that far ahead turned
+# into sharp curves early, so at low speed, where those are, use the curve value; highway steering keeps the learned one.
+LOW_SPEED_LAT_DELAY = 0.28  # s
+LOW_SPEED_LAT_DELAY_BP = [15.6, 22.4]  # m/s, 35 to 50 mph
 MIN_LAT_CONTROL_SPEED = 0.3
 BIG_MODEL_TIMEOUT = 60
+
+
+def get_lat_delay(learned: float, v_ego: float, preap: bool) -> float:
+  if not preap:
+    return learned
+  return min(learned, float(np.interp(v_ego, LOW_SPEED_LAT_DELAY_BP, [LOW_SPEED_LAT_DELAY, learned])))
 
 
 def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.ModelDataV2.Action,
@@ -352,6 +363,7 @@ def main(demo=False):
     CP = messaging.log_from_bytes(params.get("CarParams", block=True), car.CarParams)
   cloudlog.info("modeld got CarParams: %s", CP.brand)
 
+  preap = CP.carFingerprint == "TESLA_MODEL_S_PREAP"
   # TODO this needs more thought, use .2s extra for now to estimate other delays
   # TODO Move smooth seconds to action function
   long_delay = CP.longitudinalActuatorDelay + LONG_SMOOTH_SECONDS
@@ -397,7 +409,7 @@ def main(demo=False):
     is_rhd = sm["driverMonitoringState"].isRHD
     frame_id = sm["narrowRoadCameraState"].frameId
     v_ego = max(sm["carState"].vEgo, 0.)
-    lat_delay = sm["lateralDelay"].lateralDelay + LAT_SMOOTH_SECONDS
+    lat_delay = get_lat_delay(sm["lateralDelay"].lateralDelay, v_ego, preap) + LAT_SMOOTH_SECONDS
     if sm.updated["extrinsicsCalibration"] and sm.seen['narrowRoadCameraState'] and sm.seen['deviceState']:
       device_from_calib_euler = np.array(sm["extrinsicsCalibration"].rpyCalib, dtype=np.float32)
       dc = DEVICE_CAMERAS[(str(sm['deviceState'].deviceType), str(sm['narrowRoadCameraState'].sensor))]
