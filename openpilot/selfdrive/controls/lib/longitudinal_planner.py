@@ -10,7 +10,7 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.speed_limit import AheadSlowdown, SpeedLimitEstimator
+from openpilot.selfdrive.controls.lib.speed_limit import AheadSlowdown, Source, SpeedLimitEstimator
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource, NAP_T_FOLLOW, get_T_FOLLOW
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, get_accel_from_plan, should_stop
@@ -41,6 +41,21 @@ FOLLOW_HOLD_FRAMES = int(1.0 / DT_MDL)  # the lead must hold steady this long
 # Holding only closes the gap the model leaves: gently. Uncapped, cruise pushed 1.0-1.9 m/s^2 up 10-16% grades while the
 # model eased for the crest (2026-11-29, pedal DI 35); on replay cf--6 it asked 1.44 at 25 mph behind a lead pulling away.
 FOLLOW_HOLD_ACCEL_MAX = 0.5  # m/s^2, on the cruise candidate only; the follow MPC is not capped
+# Speed floor (pre-AP): on a clear road the model often sits 4-6 mph under the set speed, 45 in a 50 (2026-12-31). It may ease
+# off down to the speed limit (or the set speed, if lower), but goes under it only for a reason we can see: a car, a stop,
+# real braking, a curve, a blinker, or a plan that slows down for something. Without one, its accel is raised to hold the
+# floor. On the logged Dec drives this covers about 10 of 13.5 min under the limit without a reason.
+SPEED_FLOOR_SOURCES = (Source.camera, Source.osm)  # not the assumed 30
+SPEED_FLOOR_MARGIN = 0.2  # m/s over the limit, so settling on it doesn't dip under
+SPEED_FLOOR_MIN_SPEED = 8.0  # m/s; slower, the model is working through something
+SPEED_FLOOR_LEAD_PROB = 0.3  # any of the model's leads: now, in 2 s, in 4 s
+SPEED_FLOOR_MODEL_ACCEL = -0.5  # m/s^2; the model braking harder keeps its vote
+SPEED_FLOOR_PLAN_DROP = 2.0  # m/s under v_ego within the model's 10 s plan
+# m/s^2 within s, for the plan's curve taken at the floor speed: slowed for a bend, the plan itself looks calm (127 t=974)
+SPEED_FLOOR_LAT_ACCEL, SPEED_FLOOR_CURVE_TIME = 1.5, 8.0
+# The road must look clear this long; one frame with a reason ends it. At 1 s it sped up between two sightings of a stop (104 t=804)
+SPEED_FLOOR_FRAMES = int(3.0 / DT_MDL)
+SPEED_FLOOR_ACCEL_MAX = 0.5  # m/s^2, back up to the floor
 # Co-op launch (pre-AP): regen can't hold a stop, so lifting off the brake at a standstill is the driver's go. The model
 # often keeps shouldStop with ~0 accel there (2 of 3 launches on 2026-11-28 sat until a gas tap), so for the launch it
 # gets no vote; the follow MPC still handles anything ahead. The model takes back over at 15 mph or after 10 s.
@@ -81,6 +96,7 @@ class LongitudinalPlanner:
     self._frame = 0
     self.launch_frames = 0
     self.follow_hold_frames = 0
+    self.speed_floor_frames = 0
     self._coop_paused_prev = False
     self._used_e2e = True
 
@@ -174,7 +190,8 @@ class LongitudinalPlanner:
       self.a_cruise = min(self.a_cruise, FOLLOW_HOLD_ACCEL_MAX)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
-    output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
+    floor_accel = self._speed_floor_accel(sm, v_ego, v_cruise, output_a_target_e2e, output_should_stop_e2e)
+    output_a_target_e2e = max(self.accel_boost.update(sm, output_a_target_e2e, curve_offset), floor_accel)
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
@@ -211,6 +228,24 @@ class LongitudinalPlanner:
                       and len(model_v) > 0 and min(model_v) >= v_ego - FOLLOW_HOLD_PLAN_DROP)
     self.follow_hold_frames = self.follow_hold_frames + 1 if steady_lead and model_cruising else 0
     return self.launch_frames == 0 and self.follow_hold_frames < FOLLOW_HOLD_FRAMES
+
+  def _speed_floor_accel(self, sm, v_ego, v_cruise, a_e2e, should_stop_e2e):
+    """Pre-AP: the least accel the model may ask for (m/s^2), -inf while it has a reason to go under the speed limit."""
+    cs, model = sm['carState'], sm['modelV2']
+    lead = (sm['radarState'].leadOne.present or sm['radarState'].leadTwo.present
+            or any(lead.prob > SPEED_FLOOR_LEAD_PROB for lead in model.leadsV3))
+    floor = min(v_cruise, self.speed_limit.limit + SPEED_FLOOR_MARGIN)
+    curve = any(abs(yaw_rate) / max(v, 1.0) * max(v, floor) ** 2 > SPEED_FLOOR_LAT_ACCEL for t, v, yaw_rate in
+                zip(model.position.t, model.velocity.x, model.orientationRate.z, strict=False) if t < SPEED_FLOOR_CURVE_TIME)
+    clear = (self._is_preap and self.speed_limit.limit > 0 and self.speed_limit.source in SPEED_FLOOR_SOURCES
+             and not self.ahead.limit and v_ego > SPEED_FLOOR_MIN_SPEED and not (cs.leftBlinker or cs.rightBlinker)
+             and not lead and not curve and not should_stop_e2e and a_e2e > SPEED_FLOOR_MODEL_ACCEL
+             and len(model.velocity.x) > 0 and min(model.velocity.x) >= v_ego - SPEED_FLOOR_PLAN_DROP)
+    self.speed_floor_frames = self.speed_floor_frames + 1 if clear else 0
+    if self.speed_floor_frames < SPEED_FLOOR_FRAMES:
+      return -np.inf
+    jerk = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS)
+    return min(floor - self.v_desired_filter.x, SPEED_FLOOR_ACCEL_MAX, self.output_a_target + jerk * self.dt)
 
   def publish(self, sm, pm):
     plan_send = messaging.new_message('longitudinalPlan')

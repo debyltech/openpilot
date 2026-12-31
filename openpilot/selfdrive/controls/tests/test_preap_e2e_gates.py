@@ -2,9 +2,12 @@ import numpy as np
 import pytest
 
 from openpilot.cereal import log
+from openpilot.common.realtime import DT_MDL
 
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalPlanSource
-from openpilot.selfdrive.controls.lib.longitudinal_planner import FOLLOW_HOLD_ACCEL_MAX, FOLLOW_HOLD_FRAMES, LongitudinalPlanner
+from openpilot.selfdrive.controls.lib.longitudinal_planner import (FOLLOW_HOLD_ACCEL_MAX, FOLLOW_HOLD_FRAMES, SPEED_FLOOR_ACCEL_MAX,
+                                                                   SPEED_FLOOR_FRAMES, LongitudinalPlanner)
+from openpilot.selfdrive.controls.lib.speed_limit import Source
 from openpilot.selfdrive.controls.tests.test_tesla_preap_following import _make_planner_inputs, _make_preap_params
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
@@ -166,3 +169,96 @@ def test_other_cars_keep_the_model_behind_a_lead():
   planner._is_preap = False
   source, _ = _run(planner, sm, FOLLOW_HOLD_FRAMES + 40)
   assert source == LongitudinalPlanSource.e2e and planner.follow_hold_frames == 0
+
+
+# speed floor: on a clear road the model may ease off to the speed limit, not under it
+
+MPH = 0.44704
+
+
+def _clear_road(v_mph, limit_mph=50, set_mph=55, source=Source.camera, a_model=-0.3):
+  planner = LongitudinalPlanner(_make_preap_params(), init_v=v_mph * MPH, params=_Params())
+  planner.speed_limit.limit, planner.speed_limit.source = limit_mph * MPH, source
+  sm = _make_planner_inputs(v_mph * MPH)
+  sm['carState'].vCruise = set_mph * MPH * 3.6
+  sm['modelV2'].action.desiredAcceleration = a_model
+  return planner, sm
+
+
+def _drive(planner, sm, seconds):
+  """The car does what the plan asks; the model keeps asking for the same accel. Returns the speeds (mph) and accels."""
+  v, vs, accels = sm['carState'].vEgo, [], []
+  for _ in range(int(seconds / DT_MDL)):
+    planner.update(sm)
+    v += float(planner.output_a_target) * DT_MDL
+    sm['carState'].vEgo = v
+    sm['modelV2'].velocity.x = [v] * len(ModelConstants.T_IDXS)
+    vs.append(v / MPH)
+    accels.append(planner.output_a_target)
+  return np.array(vs), np.array(accels)
+
+
+@pytest.mark.parametrize("limit_mph, set_mph, floor_mph", [(50, 55, 50), (30, 33, 30), (50, 45, 45)])  # a lower set speed is the floor
+@pytest.mark.parametrize("source", [Source.camera, Source.osm])
+def test_the_model_eases_to_the_limit_but_not_under_it(limit_mph, set_mph, floor_mph, source):
+  planner, sm = _clear_road(set_mph, limit_mph, set_mph, source)
+  speeds, _ = _drive(planner, sm, 40)
+  settled = speeds[int(10 / DT_MDL):]  # the first 3 s wait for a clear road
+  assert settled.min() >= floor_mph - 0.05 and speeds.min() > floor_mph - 2.5 and speeds[-1] < floor_mph + 1
+
+
+def test_under_the_limit_the_car_comes_back_up_gently():
+  planner, sm = _clear_road(44, a_model=0.0)
+  speeds, accels = _drive(planner, sm, 25)
+  assert speeds[-1] >= 50 and accels.max() <= SPEED_FLOOR_ACCEL_MAX + 1e-6 and np.diff(accels).max() < 0.1
+
+
+def _lead(sm):
+  sm['radarState'].leadTwo.present = True
+  sm['radarState'].leadTwo.dRel, sm['radarState'].leadTwo.vLead = 150.0, 30.0
+
+
+REASONS = {
+  "car on radar": _lead,
+  "car the model sees": lambda sm: setattr(sm['modelV2'].leadsV3[1], 'prob', 0.5),
+  "stop": lambda sm: setattr(sm['modelV2'].action, 'shouldStop', True),
+  "braking": lambda sm: setattr(sm['modelV2'].action, 'desiredAcceleration', -0.6),
+  "blinker": lambda sm: setattr(sm['carState'], 'rightBlinker', True),
+  "slowing plan": lambda sm: setattr(sm['modelV2'].velocity, 'x', np.interp(ModelConstants.T_IDXS, [0, 10], [20.0, 17.0]).tolist()),
+  "curve": lambda sm: (setattr(sm['modelV2'].position, 't', ModelConstants.T_IDXS),
+                       setattr(sm['modelV2'].orientationRate, 'z', [0.1] * len(ModelConstants.T_IDXS))),
+}
+
+
+@pytest.mark.parametrize("reason", REASONS)
+def test_with_a_reason_the_model_goes_under_the_limit_at_once(reason):
+  planner, sm = _clear_road(20.0 / MPH, a_model=-0.3)
+  _run(planner, sm, SPEED_FLOOR_FRAMES + 40)
+  assert planner.output_a_target > 0
+  REASONS[reason](sm)
+  _, a_target = _run(planner, sm, 1)
+  assert planner.speed_floor_frames == 0 and a_target < -0.29
+
+
+def test_slowed_for_a_bend_the_floor_does_not_push_back_up():
+  planner, sm = _clear_road(25, limit_mph=30, set_mph=32, a_model=-0.4)  # 127 t=974: 25 mph in a tight bend, posted 30
+  v = 25 * MPH
+  sm['modelV2'].position.t = ModelConstants.T_IDXS
+  sm['modelV2'].orientationRate.z = [1.2 / v] * len(ModelConstants.T_IDXS)  # a calm 1.2 m/s^2 at 25, 1.8 at 30
+  _run(planner, sm, SPEED_FLOOR_FRAMES + 40)
+  assert planner.speed_floor_frames == 0 and planner.output_a_target < -0.3
+
+
+@pytest.mark.parametrize("change", ["no limit", "assumed limit", "yellow sign ahead", "slow", "other car"])
+def test_without_a_known_limit_or_at_low_speed_the_model_decides(change):
+  planner, sm = _clear_road(15 if change == "slow" else 44)
+  if change == "no limit":
+    planner.speed_limit.limit = 0.0
+  elif change == "assumed limit":
+    planner.speed_limit.source = Source.assumed
+  elif change == "yellow sign ahead":
+    planner.ahead.limit = planner.ahead._target = 30 * MPH
+  elif change == "other car":
+    planner._is_preap = False
+  _run(planner, sm, SPEED_FLOOR_FRAMES + 40)
+  assert planner.speed_floor_frames == 0 and planner.output_a_target <= -0.3 + 1e-6

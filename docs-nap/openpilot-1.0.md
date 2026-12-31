@@ -12,6 +12,11 @@ What changed for the pre-AP port when NAP moved from v0.11.2 to openpilot 1.0 (b
   the yellow "limit ahead" slowing (`a_min` of `get_cruise_accel`, except under forceDecel), NAPFollowDistance, and
   two gates on the model's candidate: **co-op launch** (lift off the brake at a stop = go) and **follow hold** behind
   a steady lead. Upstream's CurveSpeed (-0.5 m/s² in curves) and AccelBoost now apply to pre-AP too.
+- **Speed floor** (pre-AP, 2026-12-31, replaces the open-road hold): the model may ease off below the set speed down to the
+  speed limit (camera sign or map, never the assumed 30; the set speed if that's lower), but goes under it only for a
+  reason: a car, a stop, braking over 0.5 m/s², a curve (over 1.5 m/s² sideways at the floor speed), a blinker, a yellow
+  "limit ahead" sign, or a plan that drops more than 2 m/s. One frame with a reason gives the model full control back; the
+  floor returns after 3 s of clear road.
 
 ## cereal
 
